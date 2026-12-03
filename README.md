@@ -2,6 +2,47 @@
 
 在飞牛 NAS 上预览 Live2D 模型、播放动作和表情，也可以把多个角色摆在同一画面里，导出一张场景截图。
 
+## 界面截图
+
+![桌面版的双角色场景](docs/screenshots/03-desktop-scene.png)
+
+<details>
+<summary>更多桌面截图（2 张）</summary>
+
+![桌面版模型预览](docs/screenshots/01-desktop-overview.png)
+
+![桌面版深色主题与动作列表](docs/screenshots/02-desktop-motion.png)
+
+</details>
+
+<details>
+<summary>手机截图（3 张）</summary>
+
+<img src="docs/screenshots/04-phone-overview.png" width="225" alt="手机版模型预览">
+<img src="docs/screenshots/05-phone-motion.png" width="225" alt="手机版播放面板与动作进度条">
+<img src="docs/screenshots/06-phone-interaction.png" width="225" alt="手机版互动设置">
+
+</details>
+
+<details>
+<summary>平板截图（2 张）</summary>
+
+![平板版画面与构图设置](docs/screenshots/07-tablet-composition.png)
+
+![平板版模型参数面板](docs/screenshots/08-tablet-parameters.png)
+
+</details>
+
+[查看 8 张原尺寸截图](docs/screenshots/)
+
+截图使用桃濑日和 Free 示例。解压后打开 `hiyori_free/runtime/hiyori_free_t08.model3.json`。
+
+[下载桃濑日和简体中文版 ZIP](https://cubism.live2d.com/sample-data/bin/hiyori/hiyori_zh-Hans.zip?event=sampledata_download&data_name=hiyori&lang=zh-Hans)
+
+素材由 Live2D Inc. 持有著作权，依其使用条款用于展示。
+
+截图由本项目作者独立制作。[示例模型使用条件](https://www.live2d.com/en/learn/sample/model-terms/)
+
 ## 安装
 
 使用 fnOS `1.2.0401` 或更新版本，并通过支持 WebGL 2 的浏览器访问。
@@ -168,6 +209,30 @@ Windows 默认用 Edge，也可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行
 ```sh
 python -B -m unittest discover -s test -p 'test_sign_fpk.py'
 ```
+
+### 重拍应用中心截图
+
+在 NAS 上安装播放器，并用截图账号授权模型所在目录。
+
+在本机运行 `npm ci` 安装脚本依赖。Windows 默认使用 Edge，可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行文件。
+
+在 PowerShell 中替换 NAS 地址和模型路径，再运行以下命令。
+
+```powershell
+$nas = 'https://nas.example.test'
+$model = '/vol1/1000/Models/hiyori_free_t08.model3.json'
+$env:LIVE2D_CAPTURE_USERNAME = Read-Host 'NAS 用户名'
+$env:LIVE2D_CAPTURE_PASSWORD = Read-Host 'NAS 密码' -MaskInput
+try {
+    npm run screenshots -- --host $nas --model $model
+} finally {
+    Remove-Item Env:LIVE2D_CAPTURE_USERNAME, Env:LIVE2D_CAPTURE_PASSWORD
+}
+```
+
+脚本使用桌面、手机和平板视口截取 8 张完整界面。通过尺寸和 5 MB 上限检查后，PNG 会保存在 `dist/app-center-screenshots/`。
+
+可以用 `--output` 指定其他目录。
 
 ## GitHub Actions 打包
 

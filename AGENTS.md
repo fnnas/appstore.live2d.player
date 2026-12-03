@@ -39,6 +39,13 @@ Place backend regression cases in `test/*.test.mjs` and browser flows in `test/b
 - Put each file-group label in its own paragraph with a blank line before its bullets. Keep consecutive bullets in the same list together. Apply this to commit bodies because the Release workflow reuses them as Markdown.
 - For Release workflow changes, generate the notes locally and check the resulting Markdown for heading, paragraph, and list spacing.
 
+## App Center Screenshots
+
+- Regenerate screenshots only when the user explicitly requests a new capture.
+- Capture eight full application views. Use 1920 × 1080 px for desktop, 750 × 1624 px for phone, and 1600 × 1200 px for tablet. The current set uses three desktop, three phone, and two tablet views.
+- Use PNG or JPG. Keep each image at or below 5 MB and verify the final dimensions.
+- When a new capture is requested, run `npm run screenshots` against the installed player with an authorized model. The script writes PNGs to `dist/app-center-screenshots/`. Copy curated images into `docs/screenshots/` for the README gallery.
+
 ## Commits and Pull Requests
 
 Follow the Grafana, Alloy, and Loki repositories' commit style.

@@ -4,8 +4,12 @@ run-name: Live2D Player package from ${{ github.ref_name }}
 on:
   workflow_dispatch:
     inputs:
+      sign_package:
+        description: Sign the FPK with the developer certificate
+        type: boolean
+        default: false
       make_release:
-        description: Create a GitHub prerelease with the FPK and its checksum
+        description: Create a GitHub prerelease with the signed FPK and its checksum
         type: boolean
         default: false
 
@@ -25,18 +29,18 @@ jobs:
       filename: ${{ steps.package.outputs.filename }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
 
@@ -61,11 +65,20 @@ jobs:
             printf 'filename=%s.%s.%s.fpk\n' "$appname" "$version" "$platform"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Read Cubism SDK version and checksum
+        id: cubism
+        run: |
+          node --input-type=commonjs >> "$GITHUB_OUTPUT" <<'NODE'
+          const { name, sha256 } = require('./scripts/cubism-sdk.json');
+          console.log(`archive=.cache/${name}.zip`);
+          console.log(`cache_key=${name}-${sha256}`);
+          NODE
+
       - name: Cache Cubism SDK archive
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: .cache/CubismSdkForWeb-*.zip
-          key: cubism-web-${{ hashFiles('scripts/build.mjs') }}
+          path: ${{ steps.cubism.outputs.archive }}
+          key: cubism-web-${{ steps.cubism.outputs.cache_key }}
 
       - name: Install dependencies
         run: npm ci
@@ -76,6 +89,35 @@ jobs:
       - name: Build FPK
         run: npm run build
 
+      - name: Install signing dependency
+        if: ${{ inputs.sign_package || inputs.make_release }}
+        run: python -m pip install 'cryptography>=42'
+
+      - name: Run FPK signing regression tests
+        if: ${{ inputs.sign_package || inputs.make_release }}
+        run: python -B -m unittest discover -s test -p 'test_sign_fpk.py'
+
+      - name: Sign and verify FPK
+        if: ${{ inputs.sign_package || inputs.make_release }}
+        env:
+          LIVE2D_SIGNING_KEY_PEM: ${{ secrets.FPK_SIGNING_KEY }}
+          LIVE2D_SIGNING_CERT_PEM: ${{ secrets.FPK_SIGNING_CERT }}
+        run: |
+          set +x
+          if [[ -z "$LIVE2D_SIGNING_KEY_PEM" || -z "$LIVE2D_SIGNING_CERT_PEM" ]]; then
+            echo '::error::Set both FPK_SIGNING_KEY and FPK_SIGNING_CERT to sign the package.'
+            exit 1
+          fi
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/fpk-signing.XXXXXX")
+          trap 'rm -f -- "$signing_dir/developer.key" "$signing_dir/developer.crt"; rmdir -- "$signing_dir"' EXIT
+          printf '%s\n' "$LIVE2D_SIGNING_KEY_PEM" > "$signing_dir/developer.key"
+          printf '%s\n' "$LIVE2D_SIGNING_CERT_PEM" > "$signing_dir/developer.crt"
+          unset LIVE2D_SIGNING_KEY_PEM LIVE2D_SIGNING_CERT_PEM
+          LIVE2D_SIGNING_KEY="$signing_dir/developer.key" \
+            LIVE2D_SIGNING_CERT="$signing_dir/developer.crt" \
+            python -B scripts/pack.py .cache/stage --sign
+
       - name: Verify FPK checksum
         working-directory: dist
         env:
@@ -83,14 +125,15 @@ jobs:
         run: |
           test -s "$PACKAGE_FILENAME"
           sha256sum --check --strict "$PACKAGE_FILENAME.sha256"
+          cp -- "$PACKAGE_FILENAME.sha256" SHA256SUMS.txt
 
       - name: Upload FPK and checksum
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: live2d-player-fnos
+          name: ${{ steps.package.outputs.filename }}
           path: |
             dist/${{ steps.package.outputs.filename }}
-            dist/${{ steps.package.outputs.filename }}.sha256
+            dist/SHA256SUMS.txt
           if-no-files-found: error
 
   release:
@@ -104,7 +147,7 @@ jobs:
       group: live2d-player-release-${{ needs.package.outputs.version }}
     steps:
       - name: Check out release commit and tags
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
@@ -123,10 +166,54 @@ jobs:
             fi
           fi
 
+      - name: Generate release notes from commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft == false and .published_at != null) | [.published_at, .tag_name] | @tsv' |
+            sort -r | cut -f2)
+          range="$GITHUB_SHA"
+          while IFS= read -r tag; do
+            [[ -n "$tag" && "$tag" != "$PACKAGE_VERSION" ]] || continue
+            base=$(git rev-parse --verify --quiet "refs/tags/$tag^{commit}") || continue
+            if git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
+              range="$base..$GITHUB_SHA"
+              break
+            fi
+          done <<< "$tags"
+          git log --reverse --topo-order --format='## %s%n%+b' "$range" |
+            awk '
+              function heading(line) { return line ~ /^#{1,6}[[:blank:]]/ }
+              function list_item(line) { return line ~ /^([-+*]|[0-9]+[.)])[[:blank:]]+/ }
+              {
+                if (fence == "" && previous ~ /[^[:blank:]]/ && $0 ~ /[^[:blank:]]/) {
+                  # Separate legacy commit file labels from their bullets.
+                  if (heading(previous) || heading($0) ||
+                      (list_item($0) && !list_item(previous) && previous !~ /^[[:blank:]]/)) {
+                    print ""
+                  }
+                }
+                if (match($0, /^ {0,3}(```+|~~~+)/)) {
+                  marker = substr($0, 1, RLENGTH)
+                  tail = substr($0, RLENGTH + 1)
+                  sub(/^ +/, "", marker)
+                  if (fence == "") {
+                    fence = marker
+                  } else if (index(marker, fence) == 1 && tail ~ /^[[:blank:]]*$/) {
+                    fence = ""
+                  }
+                }
+                print
+                previous = $0
+              }
+            ' > "$RUNNER_TEMP/live2d-player-release-notes.md"
+
       - name: Download FPK and checksum
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: live2d-player-fnos
+          name: ${{ needs.package.outputs.filename }}
           path: dist
 
       - name: Create GitHub prerelease
@@ -137,7 +224,8 @@ jobs:
           PACKAGE_VERSION: ${{ needs.package.outputs.version }}
           PACKAGE_FILENAME: ${{ needs.package.outputs.filename }}
         run: |
-          sha256sum --check --strict "$PACKAGE_FILENAME.sha256"
-          gh release create "$PACKAGE_VERSION" "$PACKAGE_FILENAME" "$PACKAGE_FILENAME.sha256" \
-            --target "$GITHUB_SHA" --prerelease --generate-notes \
-            --title "Live2D Player $PACKAGE_VERSION"
+          sha256sum --check --strict SHA256SUMS.txt
+          gh release create "$PACKAGE_VERSION" "$PACKAGE_FILENAME" SHA256SUMS.txt \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Live2D Player $PACKAGE_VERSION" \
+            --notes-file "$RUNNER_TEMP/live2d-player-release-notes.md"

@@ -33,6 +33,12 @@ Preserve fnOS user and directory authorization checks and the destination checks
 
 Place backend regression cases in `test/*.test.mjs` and browser flows in `test/browser.mjs`. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser smoke test for playback, scene controls, and PNG export changes.
 
+## Markdown Formatting
+
+- Leave a blank line after headings and between paragraphs. Separate lists and fenced code blocks from surrounding text with a blank line.
+- Put each file-group label in its own paragraph with a blank line before its bullets. Keep consecutive bullets in the same list together. Apply this to commit bodies because the Release workflow reuses them as Markdown.
+- For Release workflow changes, generate the notes locally and check the resulting Markdown for heading, paragraph, and list spacing.
+
 ## Commits and Pull Requests
 
 Follow the Grafana, Alloy, and Loki repositories' commit style.
@@ -47,9 +53,11 @@ feat: 新增飞牛安装包构建流程
 在 GitHub Actions 中手动构建飞牛安装包，并上传安装包和校验文件。
 
 .github/workflows/main.yml
+
 - 打包流程 新增：运行后端测试并上传构建产物。
 
 README.md
+
 - 使用说明 修改：记录手动构建和可选预发布的操作步骤。
 ```
 

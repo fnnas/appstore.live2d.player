@@ -3,16 +3,18 @@ import { cp, lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/pro
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
+const { values, positionals } = parseArgs({ options: { sign: { type: 'boolean' } }, allowPositionals: true });
+if (positionals.length > 1) throw Error('Usage: npm run build -- [--sign] [Cubism SDK archive]');
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 process.chdir(root);
 const cache = path.join(root, '.cache');
 await mkdir(cache, { recursive: true });
 if (await realpath(cache) !== cache) throw Error('Build cache must be inside the checkout');
-const name = 'CubismSdkForWeb-5-r.5';
-const checksum = '67064a7fb1812cf502f5c4a03bfe12cc638c75a621bb4acf06bb28763df06ba0';
-const zip = path.resolve(process.argv[2] || path.join(cache, `${name}.zip`));
+const { name, sha256: checksum } = JSON.parse(await readFile(new URL('./cubism-sdk.json', import.meta.url), 'utf8'));
+const zip = path.resolve(positionals[0] || path.join(cache, `${name}.zip`));
 const python = process.env.LIVE2D_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
 function run(command, args) {
   const child = spawnSync(command, args, { stdio: 'inherit' });
@@ -22,7 +24,7 @@ function run(command, args) {
 let archive;
 try { archive = await readFile(zip); }
 catch (error) {
-  if (error.code !== 'ENOENT' || process.argv[2]) throw error;
+  if (error.code !== 'ENOENT' || positionals[0]) throw error;
   const response = await fetch(`https://cubism.live2d.com/sdk-web/bin/${name}.zip`, { signal: AbortSignal.timeout(120000) });
   if (!response.ok) throw Error(`Cubism SDK download failed with HTTP ${response.status}`);
   archive = Buffer.from(await response.arrayBuffer());
@@ -66,4 +68,4 @@ await build({
   target: ['chrome100', 'safari16.4'],
   alias: { '@cubism': path.join(sdk, 'Framework', 'src') }
 });
-run(python, ['scripts/pack.py', output]);
+run(python, ['-B', 'scripts/pack.py', output, ...(values.sign ? ['--sign'] : [])]);

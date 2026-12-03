@@ -6,7 +6,8 @@ import { chromium } from 'playwright-core';
 import { PlayerError, prefix } from '../app/access.mjs';
 import { createPlayerServer } from '../app/server.mjs';
 
-const root = path.resolve('.cache/CubismSdkForWeb-5-r.5/Samples/Resources');
+const { name: sdk } = JSON.parse(await readFile(new URL('../scripts/cubism-sdk.json', import.meta.url), 'utf8'));
+const root = path.resolve('.cache', sdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const mapped = file => path.join(root, file.slice(folder.length + 1));
 let granted = true;

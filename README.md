@@ -14,39 +14,57 @@
 
 从源码生成 FPK 的步骤见[构建与测试](#构建与测试)。
 
-播放器界面和应用中心简介支持简体中文、繁体中文、英语、德语、法语、朝鲜语、俄语、西班牙语、意大利语和日语。在系统桌面打开时跟随界面语言，切换语言时保留当前场景。独立打开时使用浏览器语言，无法匹配时显示英语。
+播放器界面和应用中心简介支持简体中文、繁体中文、英语、德语、法语、朝鲜语、俄语、西班牙语、意大利语和日语。
+
+在系统桌面打开时，播放器跟随界面语言，切换语言时保留当前场景。
+
+独立打开时使用浏览器语言，无法匹配时显示英语。
 
 ## 打开模型
 
-请选择 Cubism 3–5 导出的 `*.model3.json`，并保留它与 `.moc3`、PNG 纹理及其他配套文件的原有相对位置。
+请选择 Cubism 3–5 导出的 `*.model3.json`。
+
+请保留它与 `.moc3`、PNG 纹理及其他配套文件的原有相对位置。
 
 ### 从飞牛文件管理器打开
 
 右键点击 `*.model3.json`，选择「打开方式 → Live2D Player」。
 
-首次打开时，点击「授权模型所在目录」并确认。实测飞牛文件管理器把 `*.model3.json` 归为 `.json`，因此普通 JSON 也会显示播放器入口。
+首次打开时，点击「授权模型所在目录」并确认。
+
+实测飞牛文件管理器把 `*.model3.json` 归为 `.json`，因此普通 JSON 也会显示播放器入口。
 
 ### 从播放器浏览 NAS 目录
 
 选择「打开模型 → NAS 文件 → 选择 NAS 目录」。
 
-授权后可进入子目录，再选择模型。此前已经授权过的目录可以直接选用。
+授权后可进入子目录，再选择模型。已授权的目录可以直接选用。
 
 ### 从网址打开
 
-在「打开模型 → 网址」中粘贴可直接下载的 HTTP 或 HTTPS 模型描述文件地址，点击「打开网址」。
+1. 点击「打开模型 → 网址」。
+2. 粘贴可直接下载的 HTTP 或 HTTPS 模型描述文件地址。
+3. 点击「打开网址」。
 
-网址模型由 NAS 下载。「允许访问此内网站点」默认关闭。管理员可以为本次预览开启该开关，访问范围限于所填地址的协议、主机和端口。
+网址模型由 NAS 下载。
+
+「允许访问此内网站点」默认关闭。管理员可以为本次预览开启该开关。
+
+访问范围限于所填地址的协议、主机和端口。
 
 ## 摆场景和截图
 
 1. 打开第一个角色，点击「追加模型」加入其他角色。
 
-   同一模型可以多次加入，例如 `Mao` 和 `Mao (2)`。每个场景最多可放置 8 个角色。
+   同一模型可以多次加入，例如 `Mao` 和 `Mao (2)`。
+
+   每个场景最多可放置 8 个角色。
 
 2. 点击画布上的角色或底栏里的名字选中它。
 
-   拖动角色摆放位置，用滚轮或双指缩放。角色重叠时，可以用底栏的上下箭头调整图层。
+   拖动角色摆放位置，用滚轮或双指缩放。
+
+   角色重叠时，可以用底栏的上下箭头调整图层。
 
 3. 打开「控制面板」，分别设置每个角色的动作、表情和姿势。
 
@@ -69,20 +87,62 @@
 
 ### 构建
 
-在构建机上准备 Node.js 22 或更新版本、npm 和 Python 3，再在项目根目录运行以下命令。
+在构建机上准备 Node.js 22 或更新版本、npm 和 Python 3。
+
+在项目根目录运行以下命令。
 
 ```sh
 npm ci
 npm run build
 ```
 
-产物位于 `dist/`，包括未签名的 `.fpk` 和对应的 `.fpk.sha256`。
+调试构建在 `dist/` 生成未签名的 `.fpk` 和对应的 `.fpk.sha256`。
 
-构建脚本会下载并校验 Cubism 5 SDK for Web R5，再生成 `app.tgz` 和 FPK。已有相同的 SDK ZIP 时，可以将路径传给构建命令。
+构建脚本会下载并校验 Cubism 5 SDK for Web R5，再生成 `app.tgz` 和 FPK。
+
+已有相同的 SDK ZIP 时，可以将路径传给构建命令。
 
 ```sh
 npm run build -- /path/to/CubismSdkForWeb-5-r.5.zip
 ```
+
+### 签名构建
+
+正式构建需要开发者中心签发的代码签名证书，以及生成 CSR 时使用的配套 RSA 私钥。
+
+- 证书 PEM 第一张为开发者证书，后面可接 CA 证书链。
+- 私钥放在应用目录和包目录之外。
+
+```sh
+python -m pip install 'cryptography>=42'
+LIVE2D_SIGNING_KEY=/path/to/developer.key \
+LIVE2D_SIGNING_CERT=/path/to/developer.crt \
+npm run build -- --sign
+```
+
+Windows PowerShell 可通过 `$env:LIVE2D_SIGNING_KEY` 和 `$env:LIVE2D_SIGNING_CERT` 设置文件路径。
+
+默认使用 Subject `O=fnOS` 的证书。
+
+用国际版开发者证书签名时，将 `LIVE2D_SIGNING_PLATFORM` 设为 `FygoOS`。
+
+过期、尚未生效、用途或平台不符等证书问题会产生构建警告。发布前请处理这些警告，以免应用中心拒绝安装或上架。
+
+PEM 无法解析或私钥与证书不匹配时，签名构建会失败。
+
+打包器按 `FNPACK-SIGNATURE-V1` 生成 `META-INF` 下的三个文件。
+
+- `checksums.json` 记录包内文件的 SHA-256。
+- `signature.json` 保存覆盖文件清单和开发者证书指纹的签名。
+- `developer.crt` 包含开发者证书和随附的证书链。
+
+包外的 `.fpk.sha256` 用于检查整个签名包的传输完整性。
+
+签名后，打包器会重新打开成品 FPK，用配置的开发者证书验证签名，并逐个核对包内文件的哈希。通过验签后才写入 `dist/`。
+
+应用中心核验证书的信任链、吊销状态和应用归属。
+
+[开发者证书申请与签名流程](https://developer.fnnas.com/docs/quick-started/app-signing)
 
 ### 测试
 
@@ -93,22 +153,61 @@ npm test
 npm run test:browser
 ```
 
-后端用例也可用 Bun 执行。Linux 文件权限用例需要 Linux 或 WSL。
+后端用例也可用 Bun 执行。文件权限用例需要 Linux 或 WSL。
 
 ```sh
 bun test test/
 ```
 
-浏览器用例使用 SDK 示例模型。Windows 默认用 Edge，也可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行文件。
+浏览器用例使用 SDK 示例模型。
+
+Windows 默认用 Edge，也可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行文件。
+
+安装签名依赖后，可运行以下命令检查签名格式、凭据和成品包验签。
+
+```sh
+python -B -m unittest discover -s test -p 'test_sign_fpk.py'
+```
 
 ## GitHub Actions 打包
 
-在仓库的 **Actions → Build Live2D Player for fnOS** 页面使用 **Run workflow**。构建会运行后端测试，并将 FPK 和 SHA-256 校验文件上传到 `live2d-player-fnos` 构建产物。
+### 配置签名凭据
 
-需要创建 GitHub 预发布时，勾选 `make_release`。发布标签采用 `package/manifest` 中的版本号。
+打开仓库的 **Settings → Secrets and variables → Actions → New repository secret**，填入下面两个值。
+
+保留 PEM 的首尾行和换行。
+
+| Secret | 内容 |
+| --- | --- |
+| `FPK_SIGNING_KEY` | 生成 CSR 时使用的 RSA 私钥 PEM |
+| `FPK_SIGNING_CERT` | 签发的证书 PEM，开发者证书在前，CA 证书链可附在后面 |
+
+只有签名步骤会读取私钥。签名步骤将 PEM 写入 Runner 的专用临时目录，结束时清理。
+
+私钥应保存在 GitHub Secret 和受保护的离线备份中。证书会随签名包公开。
+
+[GitHub Actions secrets 文档](https://docs.github.com/en/actions/how-tos/security-for-github-actions/security-guides/using-secrets-in-github-actions)
+
+### 运行工作流
+
+在仓库的 **Actions → Build Live2D Player for fnOS** 页面点击 **Run workflow**。
+
+选择已审查的 `dev` 或发布分支。
+
+- 勾选 `sign_package` 生成签名构建产物。
+- 勾选 `make_release` 在签名和验签通过后创建 GitHub 预发布。发布标签采用 `package/manifest` 中的版本号。
+
+下载项以 `appstore.live2d.player.<版本>.all.fpk` 命名，包含以下文件。
+
+- `appstore.live2d.player.<版本>.all.fpk`
+- `SHA256SUMS.txt`
+
+GitHub 预发布也使用这两个附件名称。
 
 ## 素材与许可
 
-应用图标取自桃濑日和 Pro 的头部渲染。[图标素材署名](app/licenses/character-icon.md)
+应用图标取自桃濑日和 Pro 的头部渲染。
+
+[图标素材署名](app/licenses/character-icon.md)
 
 Cubism Core 和 Framework 的许可声明随安装包提供。

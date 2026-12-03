@@ -1,11 +1,14 @@
 """Build a fnOS FPK as two nested gzip-compressed tar archives."""
+import argparse
 import gzip
 import hashlib
 import io
+import logging
+import os
 from pathlib import Path
 import re
-import sys
 import tarfile
+import tempfile
 
 
 def archive(files):
@@ -30,10 +33,40 @@ def read_tree(root):
             for file in root.rglob("*") if file.is_file()}
 
 
+def atomic_write(path, data, verify=None):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        if verify is not None:
+            with temporary.open("rb") as stream:
+                verify(stream)
+        temporary.chmod(0o644)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def main():
-    staged = Path(sys.argv[1])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("staged", type=Path)
+    parser.add_argument("--sign", action="store_true")
+    args = parser.parse_args()
+    staged = args.staged
     root = Path(__file__).resolve().parents[1]
+    if args.sign:
+        key_path = os.environ.get("LIVE2D_SIGNING_KEY")
+        certificate_path = os.environ.get("LIVE2D_SIGNING_CERT")
+        if not key_path or not certificate_path:
+            parser.error("--sign requires LIVE2D_SIGNING_KEY and LIVE2D_SIGNING_CERT file paths")
+        key_file = Path(key_path).resolve()
+        if any(key_file.is_relative_to(folder.resolve()) for folder in (root / "package", root / "app", staged)):
+            parser.error("Store the developer private key outside the package and application directories")
     package = read_tree(root / "package")
+    if any(name == "META-INF" or name.startswith("META-INF/") for name in package):
+        parser.error("META-INF is reserved for generated signing metadata")
     # The international App Center expects en-US. Both editions use the same text.
     package["i18n/en-US"] = package["i18n/en"]
     (staged / "public/icon.png").write_bytes(package["ICON.PNG"])
@@ -48,13 +81,37 @@ def main():
     for phase in ("install", "config", "upgrade", "uninstall"):
         for step in ("init", "callback"):
             package[f"cmd/{phase}_{step}"] = b"#!/bin/bash\nexit 0\n"
+    verify = None
+    if args.sign:
+        try:
+            from sign_fpk import signing_metadata, verify_fpk
+        except ImportError:
+            parser.error("Install the signing dependency with: python -m pip install 'cryptography>=42'")
+        try:
+            certificate_pem = Path(certificate_path).read_bytes()
+            package.update(signing_metadata(
+                package, key_file.read_bytes(), certificate_pem,
+                platform=os.environ.get("LIVE2D_SIGNING_PLATFORM", "fnOS"),
+            ))
+        except (OSError, TypeError, ValueError) as error:
+            parser.error(str(error))
+
+        def verify(stream):
+            try:
+                verify_fpk(stream, certificate_pem)
+            except (OSError, EOFError, tarfile.TarError, ValueError) as error:
+                parser.error(f"FPK signature verification failed: {error}")
+
     output = root / "dist" / f"appstore.live2d.player.{version}.all.fpk"
     output.parent.mkdir(exist_ok=True)
     result = archive(package)
-    output.write_bytes(result)
-    output.with_suffix(".fpk.sha256").write_bytes(f"{hashlib.sha256(result).hexdigest()}  {output.name}\n".encode())
+    atomic_write(output, result, verify=verify)
+    if verify is not None:
+        print("Verified FPK signature, developer certificate and payload checksums.")
+    atomic_write(output.with_suffix(".fpk.sha256"), f"{hashlib.sha256(result).hexdigest()}  {output.name}\n".encode())
     print(output)
 
 
 if __name__ == "__main__":
+    logging.basicConfig(format="%(levelname)s: %(message)s")
     main()

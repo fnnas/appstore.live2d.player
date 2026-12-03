@@ -163,7 +163,7 @@ canvas.dragging { cursor: grabbing; }
 #scene-cast { flex: 1 1 200px; display: flex; overflow-x: auto; gap: 6px; }
 #scene-cast button { flex: 0 0 auto; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #scene-cast .is-hidden { color: var(--muted); text-decoration: line-through; }
-.scene-actions { display: flex; gap: 5px; }
+.scene-actions { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .scene-actions button { padding-inline: 8px; }
 #grant { margin-bottom: 10px; }
 .panel {
@@ -175,7 +175,7 @@ canvas.dragging { cursor: grabbing; }
   border-inline-start: 1px solid var(--border);
 }
 .control-tabs { flex: 0 0 auto; justify-content: space-between; gap: 2px !important; }
-.control-tabs button { flex: 1; }
+.control-tabs button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .control-pane { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .control-pane .items { overflow: visible; }
 .control-section { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border); }
@@ -306,7 +306,7 @@ dialog footer { border-top: 1px solid var(--border); justify-content: end; gap: 
   .content { flex-direction: column; }
   .panel { width: 100%; height: min(45%, 300px); border-inline-start: 0; border-top: 1px solid var(--border); }
   .toolbar { padding-inline: 8px; gap: 7px; }
-  .toolbar-actions { gap: 4px; }
+  .toolbar-actions { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; gap: 4px; white-space: normal; min-width: 0; }
   .toolbar-actions button { padding-inline: 8px; }
   .model-name { padding-inline-start: 7px; }
   .stage-tools { bottom: 8px; }

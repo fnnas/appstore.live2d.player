@@ -34,6 +34,8 @@ def main():
     staged = Path(sys.argv[1])
     root = Path(__file__).resolve().parents[1]
     package = read_tree(root / "package")
+    # The international App Center expects en-US. Both editions use the same text.
+    package["i18n/en-US"] = package["i18n/en"]
     (staged / "public/icon.png").write_bytes(package["ICON.PNG"])
     files = read_tree(staged)
     for size, name in [(64, "ICON.PNG"), (256, "ICON_256.PNG")]:

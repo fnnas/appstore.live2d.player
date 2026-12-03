@@ -1,6 +1,8 @@
-import { localeCodes, messages, type MessageKey } from './messages';
+import { catalogs, localeCodes, type Locale, type MessageKey } from './messages';
 
-type Locale = keyof typeof localeCodes;
+const localeByLanguage: Partial<Record<string, Locale>> = {
+  de: 'de-DE', en: 'en', fr: 'fr-FR', ko: 'ko-KR', ru: 'ru-RU', es: 'es-ES', it: 'it-IT', ja: 'ja-JP'
+};
 type Values = Record<string, string | number>;
 export type Text = string | (() => string);
 
@@ -18,23 +20,23 @@ function normalizeLocale(language: unknown): Locale | undefined {
   if (typeof language !== 'string') return;
   try {
     const tag = new Intl.Locale(language.trim().replaceAll('_', '-'));
-    if (tag.language === 'en') return 'en';
     if (tag.language === 'zh') {
       if (tag.script === 'Hant') return 'zh-TW';
       if (tag.script === 'Hans') return 'zh-CN';
       return ['TW', 'HK', 'MO'].includes(tag.region ?? '') ? 'zh-TW' : 'zh-CN';
     }
+    return localeByLanguage[tag.language];
   } catch {}
 }
 
 export function currentLocale() { return locale; }
 
 export function isMessageKey(key: string): key is MessageKey {
-  return Object.hasOwn(messages, key);
+  return Object.hasOwn(catalogs[localeCodes.en], key);
 }
 
 export function t(key: MessageKey, values: Values = {}) {
-  return messages[key][localeCodes[locale]].replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));
+  return catalogs[localeCodes[locale]][key].replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));
 }
 
 export const msg = (key: MessageKey, values?: Values) => () => t(key, values);

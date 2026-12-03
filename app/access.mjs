@@ -63,19 +63,27 @@ export function fnosApi(token, socketPath = '/var/run/trim_open_gateway_apiscope
   });
 }
 
-export async function permission(api, uid, file) {
+export async function grantedFolders(api, uid) {
   const { paths } = await api('getUserAccessibleFolders', { uid }) ?? {};
   if (!Array.isArray(paths)) throw new PlayerError('fnos-api', 503);
-  const permitted = paths.some(raw => {
-    try { return inside(nasPath(raw), file); } catch { return false; }
-  });
-  if (!permitted) throw new PlayerError('grant-required', 403);
-  return async pathsToCheck => {
-    if (!pathsToCheck.length) return new Set();
-    const rows = await api('checkUserACL', { uid, path: pathsToCheck });
-    if (!Array.isArray(rows)) throw new PlayerError('fnos-api', 503);
-    return new Set(rows.filter(row => row?.readable === true).map(row => row.path));
-  };
+  return [...new Set(paths.flatMap(value => {
+    try { return [nasPath(value)]; } catch { return []; }
+  }))];
+}
+
+export async function readablePaths(api, uid, paths) {
+  if (!paths.length) return new Set();
+  const requested = new Set(paths);
+  const rows = await api('checkUserACL', { uid, path: [...requested] });
+  if (!Array.isArray(rows)) throw new PlayerError('fnos-api', 503);
+  return new Set(rows.filter(row => row?.readable === true && requested.has(row.path)).map(row => row.path));
+}
+
+export async function permission(api, uid, ...targets) {
+  const folders = await grantedFolders(api, uid);
+  const hasGrant = file => folders.some(folder => inside(folder, file));
+  if (!targets.every(hasGrant)) throw new PlayerError('grant-required', 403);
+  return paths => readablePaths(api, uid, paths.filter(hasGrant));
 }
 
 export async function requireAcl(check, file) {

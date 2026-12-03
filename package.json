@@ -6,7 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/server.test.mjs test/remote.test.mjs",
+    "test": "node --test test/server.test.mjs test/remote.test.mjs test/i18n.test.mjs",
     "test:browser": "node test/browser.mjs"
   },
   "devDependencies": {

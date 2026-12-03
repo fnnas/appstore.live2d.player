@@ -23,9 +23,9 @@ Preserve fnOS user and directory authorization checks and the destination checks
 
 ## Localization
 
-- Refer to the platform as `系统`, `系統`, or `system` in user-facing app copy for both editions. Markdown documentation may name the platforms.
-- Add UI strings to `web/messages.ts` for all three locales. Use `data-i18n` bindings for markup and `msg()` with `localize()` for dynamic UI. App Center descriptions live separately in `package/i18n/`.
-- Use calling codes only as internal catalog keys (`86` for `zh-CN`, `886` for `zh-TW`, `1` for `en`). Keep standard language tags in the SDK, HTML `lang`, and authorization callbacks.
+- Use the locale's generic term for “system” when referring to either edition in the app. Markdown documentation may name the platforms.
+- Update all ten `web/locales/*.json` catalogs together. Use `data-i18n` bindings for markup and `msg()` with `localize()` for dynamic UI. App Center descriptions live in `package/i18n/`. Packaging copies `en` to `en-US` for the international App Center.
+- Use calling codes as internal catalog keys in `web/messages.ts`. Keep standard language tags in the SDK, HTML `lang`, and authorization callbacks.
 - Read the host language through `getPlatformConfig()` and apply web-host `os/language` events in place, preserving scene and control state. Standalone players follow the browser locale. Authorization callbacks inherit the player's locale. English is the fallback. See the [international developer documentation](https://developer.fygonas.com/api/platform-config).
 - After building, run `npm run test:browser` to verify standalone language detection, simulated host switching with scene state intact, and localized authorization. Record whether the change was tested on a NAS.
 

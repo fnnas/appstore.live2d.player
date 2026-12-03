@@ -5,7 +5,9 @@ import { chmod, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { finished, pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { fnosApi, gatewayUid, linuxFiles, nasPath, permission, PlayerError, prefix, requireAcl } from './access.mjs';
+import {
+  fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix, readablePaths, requireAcl
+} from './access.mjs';
 import { manifestLimit, parseModel } from './model.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
 
@@ -147,21 +149,20 @@ export function createPlayerServer({
     let total = 0;
     for (let offset = 0; offset < assets.length; offset += 16) {
       const group = assets.slice(offset, offset + 16);
+      const allowed = await check(group.map(asset => asset.file));
       const results = await Promise.all(group.map(async asset => {
+        if (!allowed.has(asset.file)) return new PlayerError('user-denied', 403);
         try { return await files.probe(asset.file, asset.maximum); }
         catch (error) {
           if (!(error instanceof PlayerError)) throw error;
           return error;
         }
       }));
-      const allowed = await check(group.filter((_, index) => typeof results[index] === 'number').map(asset => asset.file));
       for (const [index, asset] of group.entries()) {
         const result = results[index];
-        const error = result instanceof PlayerError ? result :
-          allowed.has(asset.file) ? null : new PlayerError('user-denied', 403);
-        if (error) {
-          if (asset.required) throw new PlayerError(error.code, error.status, asset.name);
-          warnings.push({ name: asset.name, code: error.code });
+        if (result instanceof PlayerError) {
+          if (asset.required) throw new PlayerError(result.code, result.status, asset.name);
+          warnings.push({ name: asset.name, code: result.code });
         } else {
           total += result;
           if (total > maxModelBytes) throw new PlayerError('too-large', 413);
@@ -207,11 +208,13 @@ export function createPlayerServer({
         return;
       }
       if (req.method === 'GET' && route === '/api/folders') {
-        const result = await api('getUserAccessibleFolders', { uid });
-        if (!Array.isArray(result?.paths)) throw new PlayerError('fnos-api', 503);
-        const paths = [...new Set(result.paths.flatMap(value => {
-          try { return [nasPath(value)]; } catch { return []; }
-        }))].slice(0, 256);
+        const granted = (await grantedFolders(api, uid)).slice(0, 256);
+        const paths = [];
+        for (let offset = 0; offset < granted.length; offset += 32) {
+          const batch = granted.slice(offset, offset + 32);
+          const readable = await readablePaths(api, uid, batch);
+          paths.push(...batch.filter(folder => readable.has(folder)));
+        }
         json(res, 200, { paths });
         return;
       }
@@ -260,7 +263,7 @@ export function createPlayerServer({
           await remoteAsset(req, res, session, asset);
           return;
         }
-        const check = await permission(api, uid, asset.file);
+        const check = await permission(api, uid, session.file, asset.file);
         const allowed = await check([session.file, asset.file]);
         if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
         const { handle, size } = await files.stream(asset.file, asset.maximum);
@@ -289,7 +292,7 @@ export function createPlayerServer({
 async function main() {
   const socket = process.env.LIVE2D_SOCKET;
   const token = process.env.TRIM_API_TOKEN;
-  if (!socket || !token) throw Error('Missing system socket or API token');
+  if (!socket || !path.isAbsolute(socket) || !token) throw Error('Missing absolute system socket path or API token');
   const server = createPlayerServer({ api: fnosApi(token) });
   await new Promise((resolve, reject) => {
     server.once('error', reject);

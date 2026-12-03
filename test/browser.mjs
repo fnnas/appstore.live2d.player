@@ -83,7 +83,24 @@ async function waitForModel(name) {
 }
 
 async function verifyLocales() {
-  const localized = await browser.newPage({ extraHTTPHeaders: auth, locale: 'zh-HK', viewport: { width: 400, height: 720 } });
+  for (const [browserTag, appTag, title] of [
+    ['de-AT', 'de-DE', 'Modell öffnen'], ['en-GB', 'en', 'Open Model'],
+    ['fr-CA', 'fr-FR', 'Ouvrir un modèle'], ['ko-KP', 'ko-KR', '模型 열기'],
+    ['ru', 'ru-RU', 'Открыть модель'], ['es-419', 'es-ES', 'Abrir modelo'],
+    ['it-CH', 'it-IT', 'Apri modello'], ['ja-JP', 'ja-JP', '模型を開く'],
+    ['zh-Hans', 'zh-CN', '打开模型'], ['zh-HK', 'zh-TW', '開啟模型'],
+    ['nl-NL', 'en', 'Open Model']
+  ]) {
+    const check = await browser.newPage({ extraHTTPHeaders: auth, locale: browserTag });
+    try {
+      await check.goto(`${base}/`);
+      await check.getByRole('button', { name: title, exact: true }).waitFor({ timeout: 5000 });
+      assert.equal(await check.locator('html').getAttribute('lang'), appTag);
+    } finally {
+      await check.close();
+    }
+  }
+  const localized = await browser.newPage({ extraHTTPHeaders: auth, locale: 'zh-HK', viewport: { width: 320, height: 720 } });
   localized.setDefaultTimeout(10_000);
   try {
     await localized.goto(`${base}/`);
@@ -93,11 +110,11 @@ async function verifyLocales() {
     await localized.getByRole('switch', { name: '允許存取此內部網站' }).waitFor();
 
     const callback = new URL(`${base}/callback.html`);
-    callback.search = new URLSearchParams({ lang: 'en', appName: 'appstore.live2d.player',
+    callback.search = new URLSearchParams({ lang: 'ja-JP', appName: 'appstore.live2d.player',
       method: 'pickUserFile', state: 'a'.repeat(48), status: 'cancel' });
     await localized.goto(callback.href);
-    await localized.getByText('The authorization process has ended. You can close this window.').waitFor();
-    assert.equal(await localized.title(), 'Live2D Player · Folder Access');
+    await localized.getByText('許可の手續きは終はり候。此の窓は閉ぢても差し支へなく候。').waitFor();
+    assert.equal(await localized.title(), 'Live2D Player · フォルダ讀取り許可');
 
     // Run the real SDK in an iframe and answer only the host calls used by the player.
     const host = `${base}/test-host`;
@@ -142,6 +159,13 @@ async function verifyLocales() {
     await hosted.getByRole('button', { name: 'Model', exact: true }).click();
     await hosted.getByRole('searchbox', { name: 'Search model parameters or parts' }).fill('xyz');
     await hosted.getByText('No matching fields.').waitFor();
+    await localized.evaluate(() => window.emitLanguage('ko_KR'));
+    await hosted.getByText('條件에 맞는 項目이 없습니다.').waitFor();
+    assert.equal(await hosted.locator('html').getAttribute('lang'), 'ko-KR');
+    await localized.evaluate(() => window.emitLanguage('fr-FR'));
+    await hosted.getByRole('button', { name: 'Ajouter un modèle', exact: true }).waitFor();
+    assert.ok(await hosted.locator('#controls').evaluate(button =>
+      button.getBoundingClientRect().right <= document.documentElement.clientWidth));
     await localized.evaluate(() => window.emitLanguage('zh-Hant-HK'));
     await hosted.getByText('沒有符合條件的項目。').waitFor();
     assert.equal(await hosted.locator('#model-filter').inputValue(), 'xyz');
@@ -159,11 +183,11 @@ async function verifyLocales() {
     const plain = `${base}/open?${new URLSearchParams({ path: `${folder}/plain.json` })}`;
     await localized.locator('iframe').evaluate((frame, url) => { frame.src = url; }, plain);
     await hosted.getByText(/這不是可預覽的 Live2D/).waitFor();
-    await localized.evaluate(() => window.emitLanguage('en-US'));
-    await hosted.getByText(/This file is not a supported Live2D model/).waitFor();
+    await localized.evaluate(() => window.emitLanguage('ja'));
+    await hosted.getByText(/下見に適はぬ Live2D 模型にて候/).waitFor();
     await localized.evaluate(() => window.replyConfig('zh-CN'));
     await hosted.locator('html[data-theme=dark]').waitFor();
-    assert.equal(await hosted.locator('html').getAttribute('lang'), 'en');
+    assert.equal(await hosted.locator('html').getAttribute('lang'), 'ja-JP');
   } finally {
     await localized.close();
   }

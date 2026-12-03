@@ -38,13 +38,16 @@ test('preview requires per-user directory authorization and ACL for each request
     [moc, Buffer.from('moc')],
     [texture, Buffer.from('png')]
   ]);
-  let granted = true;
+  let grants = [`${folder}/`];
+  const otherFolder = '/vol1/其他用户';
+  let otherGrants = [otherFolder];
+  const probes = [];
   let denied;
   let appDenied;
   let now = 10;
   const api = async (method, { uid, path }) => method === 'getUserAccessibleFolders' ?
-    { paths: uid === 1000 && granted ? [`${folder}/`] : [] } :
-    path.map(file => ({ path: file, readable: file !== denied }));
+    { paths: uid === 1000 ? grants : otherGrants } :
+    path.map(file => ({ path: file, readable: file !== denied && !(uid === 2000 && file === texture) }));
   const read = file => {
     if (file === appDenied) throw new PlayerError('app-denied', 403);
     if (!data.has(file)) throw new PlayerError('missing-file', 404);
@@ -56,7 +59,10 @@ test('preview requires per-user directory authorization and ACL for each request
       { name: 'demo.model3.json', directory: false }, { name: 'hidden.model3.json', directory: false },
       { name: '子目录', directory: true }
     ],
-    probe: file => read(file).length,
+    probe: file => {
+      probes.push(file);
+      return read(file).length;
+    },
     stream: async file => {
       const { Readable } = await import('node:stream');
       const bytes = read(file);
@@ -79,13 +85,20 @@ test('preview requires per-user directory authorization and ACL for each request
     assert.equal((await response.json()).error, code);
   }
   await rejects(request('preview', file, null), 401, 'login');
+  assert.deepEqual(await (await request('folders', undefined, 1000)).json(), { paths: [folder] });
+  assert.deepEqual(await (await request('folders', undefined, 2000)).json(), { paths: [otherFolder] });
   await rejects(request('preview', file, 2000), 403, 'grant-required');
+  await rejects(request('models', folder, 2000), 403, 'grant-required');
+  denied = folder;
+  assert.deepEqual(await (await request('folders')).json(), { paths: [] });
+  await rejects(request('models', folder), 403, 'user-denied');
   denied = `${folder}/hidden.model3.json`;
   const listing = await (await request('models', folder)).json();
   assert.deepEqual(listing.models, [{ name: 'demo.model3.json', path: file }]);
   assert.deepEqual(listing.folders, [{ name: '子目录', path: `${folder}/子目录` }]);
   denied = moc;
   await rejects(request('preview', file), 403, 'user-denied');
+  assert.ok(!probes.includes(moc), 'assets denied by the NAS user ACL are never probed');
   denied = undefined;
   appDenied = file;
   await rejects(request('preview', file), 403, 'app-denied');
@@ -99,13 +112,18 @@ test('preview requires per-user directory authorization and ACL for each request
   const response = await request(asset);
   assert.equal(response.headers.get('content-type'), 'image/png');
   assert.equal(await response.text(), 'png');
+  otherGrants = [otherFolder, folder];
+  await rejects(request('preview', file, 2000), 403, 'user-denied');
   await rejects(request(asset, undefined, 2000), 404, 'not-found');
   denied = file;
   await rejects(request(asset), 403, 'user-denied');
   denied = undefined;
-  granted = false;
+  // The child folder grant can still cover the texture after the model folder grant is revoked.
+  grants = [`${folder}/textures`];
   await rejects(request(asset), 403, 'grant-required');
-  granted = true;
+  grants = [];
+  await rejects(request(asset), 403, 'grant-required');
+  grants = [folder];
   now += 31 * 60_000;
   await rejects(request(asset), 410, 'expired');
   now = 10;

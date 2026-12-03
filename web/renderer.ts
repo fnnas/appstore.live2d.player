@@ -1,0 +1,392 @@
+import { CubismFramework, LogLevel } from '@cubism/live2dcubismframework';
+import { CubismUserModel } from '@cubism/model/cubismusermodel';
+import { CubismMatrix44 } from '@cubism/math/cubismmatrix44';
+import { CubismEyeBlink } from '@cubism/effect/cubismeyeblink';
+import { CubismMotionQueueEntry } from '@cubism/motion/cubismmotionqueueentry';
+import { CubismMotion } from '@cubism/motion/cubismmotion';
+import { CubismWebGLOffscreenManager } from '@cubism/rendering/cubismoffscreenmanager';
+import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl';
+
+const id = (name: string) => CubismFramework.getIdManager().getId(name);
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+const vertexBounds = (model: any) => {
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+  for (let drawable = 0; drawable < model.getDrawableCount(); drawable++) {
+    if (!model.getDrawableDynamicFlagIsVisible(drawable) || model.getDrawableOpacity(drawable) <= 0) continue;
+    const vertices = model.getDrawableVertices(drawable);
+    for (let i = 0; i < vertices.length; i += 2) {
+      left = Math.min(left, vertices[i]); right = Math.max(right, vertices[i]);
+      bottom = Math.min(bottom, vertices[i + 1]); top = Math.max(top, vertices[i + 1]);
+    }
+  }
+  if (right > left && top > bottom) {
+    return { x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom };
+  }
+  return { x: 0, y: 0, width: model.getCanvasWidth(), height: model.getCanvasHeight() };
+};
+
+export class PlayerModel extends CubismUserModel {
+  static discardContext(gl: WebGL2RenderingContext) {
+    CubismShaderManager_WebGL.deleteInstance();
+    CubismWebGLOffscreenManager.getInstance().removeContext(gl);
+  }
+  readonly gl: WebGL2RenderingContext;
+  readonly canvas: HTMLCanvasElement;
+  readonly shaders: string;
+  readonly spec: any;
+  readonly textureHandles: WebGLTexture[] = [];
+  bounds!: ReturnType<typeof vertexBounds>;
+  parameters: any[] = [];
+  zoom = 1;
+  panX = 0;
+  panY = 0;
+  scale = 1;
+  follow = true;
+  paused = false;
+  loop = false;
+  track: { motion: CubismMotion; entry: CubismMotionQueueEntry; duration: number; time: number; idle: boolean } | null = null;
+  speed = 1;
+  rotation = 0;
+  flipX = false;
+  flipY = false;
+  opacity = 1;
+  visible = true;
+  allowTap = true;
+  blink = true;
+  breath = false;
+  private breathPhase = 0;
+  private breathParameter?: ReturnType<typeof id>;
+  physics = true;
+  pose = true;
+  lipLevel = 0;
+  lipIds: ReturnType<typeof id>[] = [];
+  readonly parameterEdits = new Map<number, number>();
+  readonly partEdits = new Map<number, number>();
+  private partDefaults: number[] = [];
+  private poseParts: number[] | null = null;
+  private physicsValues: Float32Array | null = null;
+  private renderWidth = 0;
+  private renderHeight = 0;
+  disposed = false;
+
+  constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, spec: any, shaders: string) {
+    if (!CubismFramework.isStarted()) {
+      CubismFramework.startUp({ logFunction: null, loggingLevel: LogLevel.LogLevel_Off });
+      CubismFramework.initialize();
+    }
+    super();
+    this.canvas = canvas;
+    this.gl = gl;
+    this.spec = spec;
+    this.shaders = shaders;
+  }
+
+  load(moc: ArrayBuffer, textures: ImageBitmap[], physics?: ArrayBuffer, pose?: ArrayBuffer) {
+    this.loadModel(moc, true);
+    if (!this.getModel()) throw new Error('moc-invalid');
+    this.getModelMatrix().loadIdentity();
+    this.getModel().update();
+    this.partDefaults = Array.from({ length: this.getModel().getPartCount() },
+      (_, index) => this.getModel().getPartOpacityByIndex(index));
+    this.lipIds = this.spec.lips.map(id);
+    this.bounds = vertexBounds(this.getModel());
+    if (!(this.bounds.width > 0 && this.bounds.height > 0)) throw new Error('moc-invalid');
+    if (this.spec.eyes.length) {
+      this._eyeBlink = CubismEyeBlink.create();
+      this._eyeBlink.setParameterIds(this.spec.eyes.map(id));
+    }
+    const available = new Set(Array.from({ length: this.getModel().getParameterCount() },
+      (_, i) => this.getModel().getParameterId(i)));
+    this.breathParameter = [id('ParamBreath'), id('PARAM_BREATH')].find(parameter => available.has(parameter));
+    this.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamEyeBallX', 'ParamEyeBallY']
+      .map((name, index) => [id(name), id(['PARAM_ANGLE_X', 'PARAM_ANGLE_Y', 'PARAM_ANGLE_Z',
+        'PARAM_BODY_ANGLE_X', 'PARAM_EYE_BALL_X', 'PARAM_EYE_BALL_Y'][index])])
+      .map(options => options.find(parameter => available.has(parameter)));
+    this.resize();
+    this.createRenderer(this.canvas.width, this.canvas.height);
+    this.renderWidth = this.canvas.width;
+    this.renderHeight = this.canvas.height;
+    const renderer = this.getRenderer();
+    const { gl } = this;
+    renderer.startUp(gl);
+    renderer.setIsPremultipliedAlpha(true);
+    for (const [index, texture] of textures.entries()) {
+      const handle = gl.createTexture();
+      if (!handle) throw Error('texture-invalid');
+      this.textureHandles.push(handle);
+      gl.bindTexture(gl.TEXTURE_2D, handle);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      if (gl.getError() !== gl.NO_ERROR) throw Error('texture-invalid');
+      renderer.bindTexture(index, handle);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return [
+      physics && this.optional(physics, buffer => this.loadPhysics(buffer, buffer.byteLength), 'physics'),
+      pose && this.optional(pose, buffer => this.loadPose(buffer, buffer.byteLength), 'pose')
+    ].filter(name => typeof name === 'string');
+  }
+
+  optional(buffer: ArrayBuffer, load: (buffer: ArrayBuffer) => void, name: 'physics' | 'pose') {
+    try {
+      JSON.parse(new TextDecoder().decode(buffer));
+      load(buffer);
+      return null;
+    } catch { return name; }
+  }
+
+  motion(buffer: ArrayBuffer, entry: any, idle: boolean) {
+    const motion = this.loadMotion(buffer, buffer.byteLength, entry.name, undefined, undefined,
+      undefined, undefined, undefined, true);
+    if (!motion) throw Error('motion-invalid');
+    if (entry.fadeIn !== undefined) motion.setFadeInTime(entry.fadeIn);
+    if (entry.fadeOut !== undefined) motion.setFadeOutTime(entry.fadeOut);
+    motion.setEffectIds(this.spec.eyes.map(id), this.spec.lips.map(id));
+    const duration = motion.getLoopDuration();
+    if (!Number.isFinite(duration) || duration <= 0) {
+      motion.release();
+      throw Error('motion-invalid');
+    }
+    this.stopMotion();
+    const cursor = new CubismMotionQueueEntry();
+    cursor.setIsStarted(true);
+    cursor.setStartTime(0);
+    cursor.setFadeInStartTime(0);
+    cursor.setEndTime(duration);
+    this.track = { motion, entry: cursor, time: 0, duration, idle };
+    this.configureFade();
+  }
+
+  setLoop(value: boolean) {
+    this.loop = value;
+    this.configureFade();
+  }
+
+  private configureFade() {
+    if (!this.track) return;
+    this.track.entry.setEndTime(this.loop || this.track.idle ? -1 : this.track.duration);
+  }
+
+  stopMotion() {
+    this.track?.motion.release();
+    this.track = null;
+  }
+
+  seek(seconds: number) {
+    if (!this.track) return;
+    this.track.time = clamp(seconds, 0, this.track.duration);
+    this.physicsValues = null;
+  }
+
+  get hasPhysics() { return Boolean(this._physics); }
+  get hasPose() { return Boolean(this._pose); }
+  get hasBlink() { return Boolean(this._eyeBlink); }
+  get hasBreath() { return Boolean(this.breathParameter); }
+  get hasFollow() { return this.parameters.some(Boolean); }
+
+  setForce(axis: 'gravity' | 'wind', direction: 'x' | 'y', value: number) {
+    const options = this._physics?.getOption();
+    if (options) options[axis][direction] = value;
+  }
+
+  getForce(axis: 'gravity' | 'wind', direction: 'x' | 'y') {
+    return this._physics?.getOption()[axis][direction] ?? (axis === 'gravity' && direction === 'y' ? -1 : 0);
+  }
+
+  getFields(kind: 'parameters' | 'parts') {
+    const model = this.getModel();
+    const parts = kind === 'parts';
+    return Array.from({ length: parts ? model.getPartCount() : model.getParameterCount() }, (_, index) => ({
+      index,
+      id: (parts ? model.getPartId(index) : model.getParameterId(index)).getString(),
+      min: parts ? 0 : model.getParameterMinimumValue(index),
+      max: parts ? 1 : model.getParameterMaximumValue(index),
+      defaultValue: parts ? this.partDefaults[index] : model.getParameterDefaultValue(index)
+    }));
+  }
+
+  getValue(kind: 'parameters' | 'parts', index: number) {
+    const model = this.getModel();
+    return kind === 'parts' ? model.getPartOpacityByIndex(index) : model.getParameterValueByIndex(index);
+  }
+
+  expression(buffer?: ArrayBuffer) {
+    if (!buffer) {
+      this._expressionManager.stopAllMotions();
+      return;
+    }
+    JSON.parse(new TextDecoder().decode(buffer));
+    const expression = this.loadExpression(buffer, buffer.byteLength, '');
+    if (!expression) throw Error('expression-invalid');
+    this._expressionManager.startMotion(expression, true);
+  }
+
+  lookAt(x: number, y: number) {
+    this.setDragging(this.follow ? clamp((x - this.panX) / (this.canvas.clientWidth * .4), -1, 1) : 0,
+      this.follow ? clamp((this.panY - y) / (this.canvas.clientHeight * .4), -1, 1) : 0);
+  }
+
+  hit(x: number, y: number) {
+    if (!this.allowTap) return undefined;
+    const { x: modelX, y: modelY } = this.modelPoint(x, y);
+    return this.spec.hitAreas.find((area: any) => this.isHit(id(area.id), modelX, modelY));
+  }
+
+  containsPoint(x: number, y: number) {
+    const point = this.modelPoint(x, y);
+    const bounds = this.bounds;
+    return this.visible && this.opacity > 0 && Number.isFinite(point.x) &&
+      Math.abs(point.x - bounds.x) <= bounds.width / 2 && Math.abs(point.y - bounds.y) <= bounds.height / 2;
+  }
+
+  private modelPoint(x: number, y: number) {
+    const { bounds, panX, panY, scale } = this;
+    const angle = this.rotation * Math.PI / 180;
+    const aroundX = (x - panX) / scale, aroundY = (panY - y) / scale;
+    const modelX = (Math.cos(angle) * aroundX - Math.sin(angle) * aroundY) * (this.flipX ? -1 : 1);
+    const modelY = (Math.sin(angle) * aroundX + Math.cos(angle) * aroundY) * (this.flipY ? -1 : 1);
+    return { x: modelX + bounds.x, y: modelY + bounds.y };
+  }
+
+  zoomAt(x: number, y: number, factor: number, dx = 0, dy = 0) {
+    const next = clamp(this.zoom * factor, .25, 8);
+    const ratio = next / this.zoom;
+    this.panX = x - (x - this.panX) * ratio + dx;
+    this.panY = y - (y - this.panY) * ratio + dy;
+    this.zoom = next;
+  }
+
+  reset() {
+    this.panX = this.panY = 0;
+    this.zoom = 1;
+    this.bounds = vertexBounds(this.getModel());
+  }
+
+  resize() {
+    const { canvas, gl } = this;
+    const size = Math.min(window.devicePixelRatio || 1, 2, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) /
+      Math.max(1, canvas.clientWidth, canvas.clientHeight));
+    const width = Math.max(1, Math.round(canvas.clientWidth * size));
+    const height = Math.max(1, Math.round(canvas.clientHeight * size));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width; canvas.height = height;
+    }
+    if (this.getRenderer() && (this.renderWidth !== width || this.renderHeight !== height)) {
+      this.getRenderer().setRenderTargetSize(width, height);
+      this.renderWidth = width;
+      this.renderHeight = height;
+    }
+  }
+
+  draw(delta: number, layered = false) {
+    const { gl, canvas, bounds } = this;
+    this.resize();
+    const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
+    this.scale = Math.min(width / bounds.width, height / bounds.height) * .82 * this.zoom;
+    const sx = 2 * this.scale / width, sy = 2 * this.scale / height;
+    const matrix = new CubismMatrix44();
+    const angle = this.rotation * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const fx = this.flipX ? -1 : 1, fy = this.flipY ? -1 : 1;
+    const a = sx * cos * fx, b = -sy * sin * fx, c = sx * sin * fy, d = sy * cos * fy;
+    matrix.setMatrix(new Float32Array([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0,
+      2 * this.panX / width - a * bounds.x - c * bounds.y,
+      -2 * this.panY / height - b * bounds.x - d * bounds.y, 0, 1]));
+    const model = this.getModel();
+    const step = this.paused ? 0 : delta * this.speed;
+    this._dragManager.update(delta);
+    model.loadParameters();
+    this.partDefaults.forEach((value, index) => model.setPartOpacityByIndex(index, value));
+    model.setModelOapcity(1);
+    const track = this.track;
+    if (track) {
+      track.time += step;
+      if (track.time > track.duration) track.time = this.loop || track.idle ? track.time % track.duration : track.duration;
+      track.entry.setIsFinished(false);
+      track.motion.updateParameters(model, track.entry, track.time);
+    } else if (this.blink) this._eyeBlink?.updateParameters(model, step);
+    this._expressionManager.updateMotion(model, step);
+    if (this.breath && this.breathParameter) {
+      this.breathPhase = (this.breathPhase + step * 1.6) % (2 * Math.PI);
+      model.setParameterValueById(this.breathParameter, (1 - Math.cos(this.breathPhase)) / 2, .7);
+    }
+    const x = this._dragManager.getX(), y = this._dragManager.getY();
+    this.parameters.forEach((parameter, index) => {
+      if (parameter) model.addParameterValueById(parameter, [x * 25, y * 25, x * y * -10, x * 8, x, y][index]);
+    });
+    for (const lip of this.lipIds) if (this.lipLevel > 0) model.addParameterValueById(lip, this.lipLevel);
+    for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
+    if (this.physics && this._physics) {
+      const values = model.getModel().parameters.values;
+      if (step > 0) {
+        this.physicsValues ??= new Float32Array(values.length);
+        this.physicsValues.set(values);
+        this._physics.evaluate(model, step);
+        for (let i = 0; i < values.length; i++) this.physicsValues[i] = values[i] - this.physicsValues[i];
+      } else if (this.physicsValues) {
+        for (let i = 0; i < values.length; i++) if (this.physicsValues[i]) {
+          model.setParameterValueByIndex(i, values[i] + this.physicsValues[i]);
+        }
+      }
+    } else {
+      this.physicsValues = null;
+    }
+    if (this.pose && this._pose) {
+      this.poseParts?.forEach((value, index) => model.setPartOpacityByIndex(index, value));
+      this._pose.updateParameters(model, step);
+      this.poseParts ??= this.partDefaults.slice();
+      for (let index = 0; index < this.poseParts.length; index++) {
+        this.poseParts[index] = model.getPartOpacityByIndex(index);
+      }
+    } else this.poseParts = null;
+    for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
+    for (const [index, value] of this.partEdits) model.setPartOpacityByIndex(index, value);
+    model.update();
+    const viewport = [0, 0, canvas.width, canvas.height];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (!layered) {
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    }
+    const offscreen = CubismWebGLOffscreenManager.getInstance();
+    if (!layered) offscreen.beginFrameProcess(gl);
+    model.setOverrideFlagForModelCullings(this.flipX !== this.flipY);
+    const renderer = this.getRenderer();
+    renderer.setRenderState(null, viewport);
+    renderer.setMvpMatrix(matrix);
+    renderer.setModelColor(1, 1, 1, this.opacity * model.getModelOapcity());
+    if (this.visible) renderer.drawModel(this.shaders);
+    if (!layered) offscreen.endFrameProcess(gl);
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stopMotion();
+    for (const handle of this.textureHandles) this.gl.deleteTexture(handle);
+    if (this._moc && !this.getModel()) { this._moc.release(); this._moc = null; }
+    this.release();
+  }
+}
+
+export function drawScene(models: PlayerModel[], delta: number) {
+  const first = models[0];
+  if (!first) return;
+  first.resize();
+  const gl = first.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const offscreen = CubismWebGLOffscreenManager.getInstance();
+  offscreen.beginFrameProcess(gl);
+  try {
+    for (const model of models) model.draw(delta, true);
+  } finally {
+    offscreen.endFrameProcess(gl);
+  }
+}

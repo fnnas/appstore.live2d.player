@@ -1,0 +1,683 @@
+import { base, pickFolder, trim } from './auth';
+import { drawScene, PlayerModel } from './renderer';
+import { createControls } from './controls';
+import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
+import type { MessageKey } from './messages';
+
+const ui = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = ui<HTMLCanvasElement>('canvas');
+const browser = ui<HTMLDialogElement>('browser');
+class RequestError extends Error {
+  constructor(code: string, readonly detail?: string) { super(code); }
+}
+function explain(error: unknown, fallback: MessageKey = 'previewFailed') {
+  const code = error instanceof Error ? `error.${error.message}` : '';
+  const key = isMessageKey(code) ? code : fallback;
+  const detail = error instanceof RequestError ? error.detail : '';
+  return detail ? () => t('errorWithDetail', { message: t(key), detail }) : msg(key);
+}
+async function api<T = any>(route: string, input?: string | RemoteSource, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(`${base}/api/${route}`, input === undefined ? { signal } : {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(typeof input === 'string' ? { path: input } : input), signal
+  });
+  const result = await response.json();
+  if (!response.ok) throw new RequestError(result.error, result.detail);
+  return result;
+}
+
+let renderer: PlayerModel | null = null;
+let loading: AbortController | null = null;
+type RemoteSource = { url: string; allowPrivate: boolean };
+type Source = string | RemoteSource;
+type OpenMode = 'replace' | 'append';
+type OpenRequest = { source: Source; mode: OpenMode };
+type Actor = {
+  model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number;
+  motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
+};
+const cast: Actor[] = [];
+const modelLimit = 8;
+const scenePixelLimit = 96 * 1024 * 1024;
+let selected: Actor | null = null;
+let desired: OpenRequest | null = null;
+let importMode: OpenMode = 'replace';
+let frame = 0, previous = 0, toastTimer = 0;
+let loadFolder: AbortController | null = null;
+let panelOpen = false;
+let graphicsLost = false;
+const panelControls = createControls({
+  stage: ui('stage'), canvas, toast,
+  selectIdle: () => playIdle(),
+  clearMotionSelection: () => {
+    if (!selected) return;
+    selected.motionRequest++;
+    selected.motion = undefined;
+    highlight('motions');
+  },
+  paintScene: () => paintScene(0),
+  sceneSize: () => cast.length
+});
+
+function paintScene(delta: number) {
+  drawScene(cast.map(actor => actor.model), delta);
+}
+
+function renderRoster() {
+  const actors = ui('scene-cast');
+  actors.replaceChildren();
+  for (const actor of cast) {
+    const item = button(actor.label, () => selectActor(actor));
+    item.setAttribute('aria-pressed', String(actor === selected));
+    item.classList.toggle('is-hidden', !actor.model.visible);
+    localize(item, actor.model.visible ? actor.label : msg('hiddenCharacter', { name: actor.label }), 'title');
+    actors.append(item);
+  }
+  const index = selected ? cast.indexOf(selected) : -1;
+  ui<HTMLButtonElement>('send-back').disabled = index <= 0;
+  ui<HTMLButtonElement>('bring-forward').disabled = index < 0 || index === cast.length - 1;
+  localize(ui('toggle-character'), msg(selected?.model.visible ? 'hide' : 'show'));
+  ui('scene-dock').hidden = !cast.length;
+  ui('append-model').hidden = !cast.length;
+  ui<HTMLButtonElement>('append-model').disabled = cast.length >= modelLimit;
+}
+
+function selectActor(actor: Actor | null) {
+  if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
+  selected = actor;
+  renderer = actor?.model ?? null;
+  panelControls.bind(renderer, actor?.display);
+  if (actor) {
+    drawControls(actor);
+    ui('model-name').textContent = actor.label;
+  }
+  ui('model-name').hidden = !actor;
+  ui('stage-tools').hidden = !actor;
+  ui<HTMLButtonElement>('controls').disabled = !actor;
+  setPanel(panelOpen);
+  renderRoster();
+}
+
+function releaseActor(actor: Actor) {
+  actor.lease.abort();
+  panelControls.resetAudio(actor.model);
+  actor.model.dispose();
+  releaseSession(actor.session);
+}
+
+function releaseSession(id: string) {
+  void fetch(`${base}/api/preview/${id}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+}
+
+function arrange(delta: number) {
+  if (!selected) return;
+  const from = cast.indexOf(selected), to = from + delta;
+  if (to < 0 || to >= cast.length) return;
+  [cast[from], cast[to]] = [cast[to], cast[from]];
+  renderRoster();
+}
+
+async function followPlatform() {
+  const root = document.documentElement;
+  const browserTheme = matchMedia('(prefers-color-scheme: dark)');
+  let hostTheme: 'light' | 'dark' | undefined;
+  function paint() {
+    root.dataset.theme = hostTheme ?? (browserTheme.matches ? 'dark' : 'light');
+  }
+  function setTheme(theme: unknown) {
+    if (theme === 'light' || theme === 'dark') {
+      hostTheme = theme;
+      paint();
+    }
+  }
+  paint();
+  browserTheme.addEventListener('change', paint);
+  try { await trim.ready(); }
+  catch { return; }
+  if (trim.isStandaloneWeb) return;
+  let receivedLanguage = false;
+  if (trim.isWeb) {
+    void trim.$on('os/theme', setTheme).catch(() => {});
+    void trim.$on('os/language', language => {
+      if (useSystemLocale(language)) receivedLanguage = true;
+    }).catch(() => {});
+  }
+  void trim.getPlatformConfig().then(config => {
+    if (!hostTheme) setTheme(config?.theme);
+    if (!receivedLanguage) {
+      const platform = config as (typeof config & { systemLanguage?: string }) | undefined;
+      useSystemLocale(platform?.language) || useSystemLocale(platform?.systemLanguage);
+    }
+  }).catch(() => {});
+}
+
+function toast(text: Text) {
+  const element = ui('toast');
+  localize(element, text);
+  element.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => { element.hidden = true; }, 6500);
+}
+function status(title: MessageKey, text: Text, canPick = true, canRetry = false) {
+  ui('empty').hidden = false;
+  localize(ui('empty-title'), msg(title));
+  localize(ui('empty-message'), text);
+  ui('choose').hidden = !canPick;
+  ui('choose-url').hidden = !canPick;
+  ui('retry').hidden = !canRetry;
+  ui('alternate-grant').hidden = true;
+  localize(ui('choose'), msg('chooseModel'));
+  ui('choose').dataset.grant = 'false';
+  localize(ui('choose-url'), msg('enterUrl'));
+}
+function setPanel(open: boolean) {
+  panelOpen = open;
+  ui('panel').hidden = !open || !renderer;
+  ui('controls').setAttribute('aria-expanded', String(!ui('panel').hidden));
+}
+function stop() {
+  cancelAnimationFrame(frame);
+  previous = 0;
+  pointers.clear();
+  canvas.classList.remove('dragging');
+  const gl = cast[0]?.model.gl;
+  for (const actor of cast.splice(0)) releaseActor(actor);
+  selectActor(null);
+  if (gl && !gl.isContextLost()) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  }
+  ui('toast').hidden = true;
+  importNotice();
+}
+
+function importNotice(text?: Text, authorization = false) {
+  ui('import-status').hidden = !text;
+  localize(ui('import-message'), text ?? '');
+  ui('fix-access').hidden = !authorization;
+  ui('pick-access').hidden = !authorization;
+}
+function animate(time: number) {
+  if (!renderer) return;
+  try {
+    paintScene(previous ? Math.min((time - previous) / 1000, .05) : 1 / 60);
+    panelControls.tick(time);
+    previous = time;
+    frame = requestAnimationFrame(animate);
+  } catch {
+    loading?.abort();
+    stop();
+    status('renderStopped', msg('renderFailed'), true, true);
+  }
+}
+async function resource(id: string, asset: number, signal: AbortSignal) {
+  const response = await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new RequestError(error.error ?? (response.status === 404 ? 'missing-file' : 'internal'), error.detail);
+  }
+  return response;
+}
+const buffer = async (id: string, asset: number, signal: AbortSignal) =>
+  (await resource(id, asset, signal)).arrayBuffer();
+
+async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
+  desired = { source: file, mode };
+  if (graphicsLost) return;
+  if (mode === 'append' && cast.length >= modelLimit) {
+    importNotice(msg('error.scene-full'));
+    return;
+  }
+  loading?.abort();
+  const active = loading = new AbortController();
+  const { signal } = active;
+  const remote = typeof file !== 'string';
+  const message = msg(remote ? 'downloadingResources' : 'checkingResources');
+  if (cast.length) importNotice(message);
+  else status('loadingModel', message, false);
+  let next: PlayerModel | undefined;
+  let newSession: string | undefined;
+  const bitmaps: ImageBitmap[] = [];
+  try {
+    let preview;
+    for (const wait of afterGrant ? [0, 180, 480, 900, 1500] : [0]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      signal.throwIfAborted();
+      try { preview = await api(remote ? 'preview-url' : 'preview', file, signal); break; }
+      catch (error) {
+        if (!afterGrant || !(error instanceof Error) ||
+            !['grant-required', 'app-denied'].includes(error.message) || wait === 1500) throw error;
+      }
+    }
+    const { id, model, warnings } = preview;
+    newSession = id;
+    const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
+    if (!gl || gl.isContextLost()) throw Error('webgl');
+    const moc = await buffer(id, model.moc, signal);
+    let pixels = 0;
+    for (const asset of model.textures as number[]) {
+      const blob = await (await resource(id, asset, signal)).blob();
+      try {
+        const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+        const max = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+        const width = header.getUint32(16), height = header.getUint32(20);
+        pixels += width * height;
+        if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
+            !width || !height || width > max || height > max || pixels > 64 * 1024 * 1024) throw Error();
+        // Cubism's shaders already invert the V coordinate.
+        bitmaps.push(await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' }));
+      } catch { throw Error('texture-invalid'); }
+      if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
+        throw Error('scene-textures');
+      }
+    }
+    const optionalWarnings: MessageKey[] = [];
+    async function optional(asset: number | null, key: MessageKey) {
+      if (asset == null) return;
+      try { return await buffer(id, asset, signal); }
+      catch { optionalWarnings.push(key); }
+    }
+    const [physics, pose, metadata] = await Promise.all([
+      optional(model.physics, 'physics'), optional(model.pose, 'pose'), optional(model.displayInfo, 'parameterNames')
+    ]);
+    let displayInfo;
+    if (metadata) {
+      try { displayInfo = JSON.parse(new TextDecoder().decode(metadata)); }
+      catch { optionalWarnings.push('parameterNames'); }
+    }
+    signal.throwIfAborted();
+    next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
+    const bad = next.load(moc, bitmaps, physics, pose);
+    const wasEmpty = !cast.length;
+    if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
+    const label = uniqueLabel(model.name);
+    const actor: Actor = { model: next, session: id, lease: new AbortController(), display: displayInfo,
+      pixels, label, motionRequest: 0, expressionRequest: 0 };
+    const first = cast.length === 1 ? cast[0].model : undefined;
+    if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
+      first.panX = -canvas.clientWidth * .21;
+      first.zoom = .63;
+    }
+    if (cast.length) {
+      const offsets = [.21, -.29, .31, -.38, .38, -.13, .13];
+      next.panX = canvas.clientWidth * offsets[cast.length - 1];
+      next.zoom = .63;
+    }
+    cast.push(actor);
+    next = undefined;
+    newSession = undefined;
+    ui('empty').hidden = true;
+    importNotice();
+    selectActor(actor);
+    if (wasEmpty) frame = requestAnimationFrame(animate);
+    const missing: Text[] = [
+      ...warnings.map((item: { name: string }) => item.name),
+      ...[...optionalWarnings, ...bad].map(key => msg(key))
+    ];
+    if (missing.length) toast(() => {
+      const names = missing.slice(0, 3).map(name => typeof name === 'function' ? name() : name);
+      const list = new Intl.ListFormat(currentLocale(), { type: 'unit' }).format(names);
+      return t('missingOptionalAssets', { assets: list + (missing.length > 3 ? '…' : '') });
+    });
+    playIdle(actor);
+  } catch (error) {
+    if (!signal.aborted) {
+      const canGrant = !remote && error instanceof Error && ['grant-required', 'app-denied'].includes(error.message);
+      const message = canGrant && typeof file === 'string'
+        ? msg('grantFolderHelp', { folder: parentFolder(file).split('/').at(-1) ?? '' })
+        : explain(error);
+      if (cast.length) importNotice(message, canGrant);
+      else {
+        status('openFailed', message, true, true);
+        localize(ui('choose'), msg(canGrant ? 'authorizeModelFolder' : 'chooseAnotherModel'));
+        localize(ui('choose-url'), msg(remote ? 'editUrl' : 'enterUrl'));
+        ui('choose').dataset.grant = String(canGrant);
+        ui('alternate-grant').hidden = !canGrant;
+      }
+    }
+  } finally {
+    if (newSession) releaseSession(newSession);
+    next?.dispose();
+    bitmaps.forEach(bitmap => bitmap.close());
+  }
+}
+
+function uniqueLabel(name: string) {
+  const existing = new Set(cast.map(actor => actor.label));
+  let label = name;
+  for (let number = 2; existing.has(label); number++) label = `${name} (${number})`;
+  return label;
+}
+
+function parentFolder(file: string) {
+  return file.slice(0, file.lastIndexOf('/'));
+}
+
+function button(label: Text, action: () => void) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  localize(element, label);
+  element.addEventListener('click', action);
+  return element;
+}
+function highlight(scope: string, selected?: HTMLElement) {
+  ui(scope).querySelectorAll('button').forEach(element =>
+    element.setAttribute('aria-pressed', String(element === selected)));
+}
+async function playMotion(entry: any, actor = selected, idle = false) {
+  if (!actor) return;
+  const { model, session, lease: { signal } } = actor;
+  const stamp = ++actor.motionRequest;
+  panelControls.activateAudio(model);
+  try {
+    const data = await buffer(session, entry.asset, signal);
+    if (stamp !== actor.motionRequest || signal.aborted || (idle && !panelControls.idle(model))) return;
+    model.motion(data, entry, idle);
+    actor.motion = idle ? undefined : entry;
+    panelControls.started(entry.name, model);
+    if (!idle) panelControls.setPause(false, model);
+    if (selected === actor) highlightEntry('motions', actor.motion);
+    if (entry.sound != null) {
+      const sound = await (await resource(session, entry.sound, signal)).blob();
+      if (stamp === actor.motionRequest && !signal.aborted) panelControls.setAudio(sound, model);
+    }
+  } catch (error) { if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error)); }
+}
+function playIdle(actor = selected) {
+  if (!actor || !panelControls.idle(actor.model)) return;
+  const group = actor.model.spec.motions.find((item: any) => /^idle$/i.test(item.name));
+  if (group?.entries.length) void playMotion(group.entries[0], actor, true);
+}
+async function setExpression(entry?: any) {
+  const actor = selected;
+  if (!actor) return;
+  const stamp = ++actor.expressionRequest;
+  const { signal } = actor.lease;
+  try {
+    const data = entry ? await buffer(actor.session, entry.asset, signal) : undefined;
+    if (stamp !== actor.expressionRequest || signal.aborted) return;
+    actor.model.expression(data);
+    actor.expression = entry;
+    if (selected === actor) highlightEntry('expressions', entry);
+  } catch (error) { if (stamp === actor.expressionRequest && !signal.aborted) toast(explain(error)); }
+}
+function highlightEntry(scope: string, entry?: { asset: number }) {
+  const match = entry && [...ui(scope).querySelectorAll('button')].find(item => item.dataset.asset === String(entry.asset));
+  highlight(scope, match);
+}
+function emptyList(target: HTMLElement, key: MessageKey) {
+  const note = document.createElement('p');
+  localize(note, msg(key));
+  target.append(note);
+}
+function drawControls(actor: Actor) {
+  const model = actor.model.spec;
+  const motions = ui('motions'), expressions = ui('expressions');
+  motions.replaceChildren();
+  expressions.replaceChildren();
+  if (!model.motions.length) emptyList(motions, 'noMotions');
+  for (const group of model.motions) {
+    const heading = document.createElement('h3');
+    heading.textContent = group.name;
+    motions.append(heading);
+    for (const entry of group.entries) {
+      const item = button(entry.name, () => void playMotion(entry));
+      item.dataset.asset = String(entry.asset);
+      motions.append(item);
+    }
+  }
+  if (!model.expressions.length) emptyList(expressions, 'noExpressions');
+  else {
+    expressions.append(button(msg('clearExpression'), () => void setExpression()));
+    for (const entry of model.expressions) {
+      const item = button(entry.name, () => void setExpression(entry));
+      item.dataset.asset = String(entry.asset);
+      expressions.append(item);
+    }
+  }
+  highlightEntry('motions', actor.motion);
+  highlightEntry('expressions', actor.expression);
+}
+function selectSource(source: 'nas' | 'url', focus = false) {
+  const isUrl = source === 'url';
+  ui('nas-tab').setAttribute('aria-pressed', String(!isUrl));
+  ui('url-tab').setAttribute('aria-pressed', String(isUrl));
+  ui('nas-source').hidden = isUrl;
+  ui('url-source').hidden = !isUrl;
+  ui('grant').hidden = isUrl;
+  ui('submit-url').hidden = !isUrl;
+  if (isUrl && focus) ui('model-url').focus();
+}
+
+async function folders(source: 'nas' | 'url' = 'nas') {
+  selectSource(source);
+  if (!browser.open) browser.showModal();
+  if (source === 'url') ui('model-url').focus();
+  const urlInput = ui<HTMLInputElement>('model-url');
+  const toggle = ui<HTMLInputElement>('allow-private');
+  if (!urlInput.value && desired && typeof desired.source !== 'string') urlInput.value = desired.source.url;
+  toggle.checked = false;
+  ui('private-option').hidden = true;
+  const list = ui('folder-list'), results = ui('model-list'), message = ui('browser-message');
+  loadFolder?.abort();
+  const active = loadFolder = new AbortController();
+  list.replaceChildren(); results.replaceChildren();
+  localize(message, msg('loadingFolders'));
+  void api('options', undefined, active.signal).then(options => {
+    if (!active.signal.aborted) ui('private-option').hidden = options.allowPrivate !== true;
+  }).catch(() => {});
+  try {
+    const { paths } = await api('folders', undefined, active.signal);
+    for (const folder of paths) list.append(button(folder, () => void models(folder)));
+    localize(message, msg(paths.length ? 'existingFolders' : 'grantFolderInvite'));
+  } catch (error) { if (!active.signal.aborted) localize(message, explain(error)); }
+}
+async function models(folder: string, ancestors: string[] = []) {
+  selectSource('nas');
+  if (!browser.open) browser.showModal();
+  loadFolder?.abort();
+  const active = loadFolder = new AbortController();
+  const results = ui('model-list'), message = ui('browser-message');
+  ui('folder-list').replaceChildren(button(msg('back'), () => {
+    const previous = ancestors.at(-1);
+    if (previous) void models(previous, ancestors.slice(0, -1));
+    else void folders();
+  }));
+  results.replaceChildren();
+  localize(message, msg('findingModels'));
+  try {
+    let list;
+    for (const wait of [0, 200, 500, 1000]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      active.signal.throwIfAborted();
+      try { list = await api('models', folder, active.signal); break; }
+      catch (error) {
+        if (!(error instanceof Error) || error.message !== 'grant-required' || wait === 1000) throw error;
+      }
+    }
+    localize(message, list.models.length || list.folders?.length ? folder : msg('noModelsInFolder'));
+    for (const child of list.folders ?? []) results.append(button(`📁 ${child.name}`, () => void models(child.path, [...ancestors, folder])));
+    for (const model of list.models) results.append(button(model.name, () => {
+      browser.close();
+      void openModel(model.path, false, importMode);
+    }));
+  } catch (error) { if (!active.signal.aborted) localize(message, explain(error)); }
+}
+async function grant(file: string | null, mode = importMode, direct = true) {
+  try {
+    const folder = await pickFolder(file && direct ? parentFolder(file) : null);
+    if (!folder) return;
+    if (file) {
+      if (browser.open) browser.close();
+      void openModel(file, true, mode);
+    } else void models(folder);
+  } catch (error) {
+    if (browser.open) localize(ui('browser-message'), explain(error, 'error.picker'));
+    else if (cast.length) importNotice(explain(error), Boolean(file));
+    else toast(explain(error));
+  }
+}
+
+type Point = { x: number; y: number };
+const pointers = new Map<number, Point>();
+let first: Point | null;
+let startedAt = 0, moved = false;
+const point = (event: MouseEvent): Point => {
+  const rect = canvas.getBoundingClientRect();
+  return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 };
+};
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+canvas.addEventListener('pointerdown', event => {
+  if (!renderer || event.button !== 0 || pointers.size >= 2) return;
+  const p = point(event);
+  if (!pointers.size && cast.length > 1) {
+    const target = cast.findLast(actor => actor.model.containsPoint(p.x, p.y));
+    if (!target && !renderer.visible) return;
+    if (target && target !== selected) selectActor(target);
+  }
+  canvas.setPointerCapture(event.pointerId);
+  if (pointers.size === 0) { first = p; moved = false; startedAt = performance.now(); }
+  else moved = true;
+  pointers.set(event.pointerId, p);
+});
+canvas.addEventListener('pointermove', event => {
+  if (!renderer) return;
+  const p = point(event), previousPoint = pointers.get(event.pointerId);
+  if (!previousPoint) {
+    if (!pointers.size && event.pointerType !== 'touch') renderer.lookAt(p.x, p.y);
+    return;
+  }
+  const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
+  pointers.set(event.pointerId, p);
+  if (other) {
+    const before = midpoint(other, previousPoint), after = midpoint(other, p);
+    renderer.zoomAt(before.x, before.y, distance(other, p) / Math.max(1, distance(other, previousPoint)),
+      after.x - before.x, after.y - before.y);
+  } else if (moved || (first && distance(first, p) > 6)) {
+    const origin = moved ? previousPoint : first!;
+    moved = true;
+    renderer.panX += p.x - origin.x; renderer.panY += p.y - origin.y;
+    canvas.classList.add('dragging');
+  }
+});
+function endPointer(event: PointerEvent) {
+  if (!pointers.delete(event.pointerId) || pointers.size) return;
+  canvas.classList.remove('dragging');
+  if (!renderer || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
+  const p = point(event), area = renderer.hit(p.x, p.y);
+  if (!area) return;
+  const clean = (value: string) => value.toLowerCase().replace(/[\s_-]/g, '');
+  const group = renderer.spec.motions.find((motion: any) => clean(motion.name) === `tap${clean(area.name)}`);
+  if (group?.entries.length) void playMotion(group.entries[0]);
+}
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+  canvas.addEventListener(event, endPointer);
+canvas.addEventListener('pointerleave', () => renderer?.lookAt(renderer.panX, renderer.panY));
+canvas.addEventListener('wheel', event => {
+  if (!renderer) return;
+  event.preventDefault();
+  const p = point(event);
+  const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
+  renderer.zoomAt(p.x, p.y, Math.exp(Math.max(-3, Math.min(3, -delta * .0015))));
+}, { passive: false });
+canvas.addEventListener('keydown', event => {
+  if (!renderer) return;
+  if (event.key === '0') renderer.reset();
+  else if (event.key === '+' || event.key === '=') renderer.zoomAt(0, 0, 1.2);
+  else if (event.key === '-') renderer.zoomAt(0, 0, 1 / 1.2);
+  else return;
+  event.preventDefault();
+});
+canvas.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  graphicsLost = true;
+  loading?.abort();
+  stop();
+  status('graphicsLost', msg('waitingForGraphics'), false);
+});
+canvas.addEventListener('webglcontextrestored', () => {
+  const gl = canvas.getContext('webgl2');
+  if (gl) {
+    PlayerModel.discardContext(gl);
+    // Browsers can leave the context-loss error queued after restoration.
+    gl.getError();
+  }
+  graphicsLost = false;
+  status('graphicsRestored', msg('reloadAvailable'), true, Boolean(desired));
+});
+document.addEventListener('visibilitychange', () => {
+  previous = 0;
+});
+function browse(mode: OpenMode, source: 'nas' | 'url' = 'nas') {
+  importMode = mode;
+  localize(ui('browser-title'), msg(mode === 'append' ? 'appendModel' : 'openModel'));
+  void folders(source);
+}
+ui('open').onclick = () => browse('replace');
+ui('append-model').onclick = () => browse('append');
+ui('send-back').onclick = () => arrange(-1);
+ui('bring-forward').onclick = () => arrange(1);
+ui('toggle-character').onclick = () => {
+  if (!selected) return;
+  selected.model.visible = !selected.model.visible;
+  renderRoster();
+};
+ui('remove-character').onclick = () => {
+  if (!selected) return;
+  const index = cast.indexOf(selected);
+  if (cast.length === 1) {
+    stop();
+    status('openLive2d', msg('openHelp'));
+  } else {
+    const [actor] = cast.splice(index, 1);
+    selectActor(cast[Math.min(index, cast.length - 1)]);
+    releaseActor(actor);
+  }
+};
+ui('choose-url').onclick = () => browse(desired?.mode ?? 'replace', 'url');
+ui('nas-tab').onclick = () => selectSource('nas');
+ui('url-tab').onclick = () => selectSource('url', true);
+ui('controls').onclick = () => setPanel(!panelOpen);
+ui('choose').onclick = () => {
+  if (ui('choose').dataset.grant === 'true' && typeof desired?.source === 'string') {
+    void grant(desired.source, desired.mode);
+  } else browse('replace');
+};
+ui('retry').onclick = () => { if (desired) void openModel(desired.source, false, desired.mode); };
+ui('fix-access').onclick = () => {
+  if (typeof desired?.source === 'string') void grant(desired.source, desired.mode);
+};
+for (const id of ['alternate-grant', 'pick-access']) ui(id).onclick = () => {
+  if (typeof desired?.source === 'string') void grant(desired.source, desired.mode, false);
+};
+ui('dismiss-import').onclick = () => importNotice();
+ui('grant').onclick = () => void grant(null);
+ui<HTMLFormElement>('url-form').onsubmit = event => {
+  event.preventDefault();
+  const url = ui<HTMLInputElement>('model-url').value.trim();
+  if (!url) return;
+  const allowPrivate = !ui('private-option').hidden && ui<HTMLInputElement>('allow-private').checked;
+  browser.close();
+  void openModel({ url, allowPrivate }, false, importMode);
+};
+ui('zoom-in').onclick = () => renderer?.zoomAt(0, 0, 1.2);
+ui('zoom-out').onclick = () => renderer?.zoomAt(0, 0, 1 / 1.2);
+ui('fit').onclick = () => renderer?.reset();
+for (const [tab, other, content, alternate] of [
+  ['motion-tab', 'expression-tab', 'motions', 'expressions'],
+  ['expression-tab', 'motion-tab', 'expressions', 'motions']
+]) ui(tab).onclick = () => {
+  ui(tab).setAttribute('aria-pressed', 'true');
+  ui(other).setAttribute('aria-pressed', 'false');
+  ui(content).hidden = false;
+  ui(alternate).hidden = true;
+};
+browser.addEventListener('close', () => loadFolder?.abort());
+
+useBrowserLocale();
+followPlatform();
+const incoming = new URLSearchParams(window.location.search);
+const file = incoming.getAll('path').length === 1 ? incoming.get('path') : null;
+if (file) void openModel(file);

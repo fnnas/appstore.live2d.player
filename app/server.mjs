@@ -1,0 +1,312 @@
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { chmod, lstat } from 'node:fs/promises';
+import path from 'node:path';
+import { finished, pipeline } from 'node:stream/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fnosApi, gatewayUid, linuxFiles, nasPath, permission, PlayerError, prefix, requireAcl } from './access.mjs';
+import { manifestLimit, parseModel } from './model.mjs';
+import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
+
+const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
+const duration = 30 * 60 * 1000;
+const maxModelBytes = 512 * 1024 * 1024;
+const staticFiles = new Map([
+  ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
+  ['/style.css', 'style.css'], ['/player.js', 'player.js'], ['/callback.js', 'callback.js'],
+  ['/callback.html', 'callback.html'], ['/icon.png', 'icon.png'],
+  ['/vendor/live2dcubismcore.min.js', 'vendor/live2dcubismcore.min.js']
+]);
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.png': 'image/png'
+};
+const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob:; media-src 'self' blob:; " +
+  "object-src 'none'; base-uri 'none'; form-action 'none'";
+
+function json(res, status, result) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(result));
+}
+
+async function input(req) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '') ||
+      req.headers['sec-fetch-site'] === 'cross-site') throw new PlayerError('bad-request');
+  const parts = [];
+  let length = 0;
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    length += chunk.length;
+    if (length > 16384) throw new PlayerError('too-large', 413);
+    parts.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(parts)); }
+  catch { throw new PlayerError('bad-request'); }
+}
+
+export function createPlayerServer({
+  api, files = linuxFiles(), remote = createRemoteReader(), root = publicDir, now = Date.now
+} = {}) {
+  const sessions = new Map();
+  const busy = new Map();
+  let remoteTransfers = 0;
+
+  function openSession(uid, file, resources, network = null) {
+    const own = [];
+    for (const [id, entry] of sessions) {
+      if (entry.until <= now()) sessions.delete(id);
+      else if (entry.uid === uid) own.push(id);
+    }
+    if (own.length >= 16) sessions.delete(own[0]);
+    if (sessions.size >= 256) sessions.delete(sessions.keys().next().value);
+    const id = randomUUID();
+    sessions.set(id, { uid, file, resources, network, until: now() + duration });
+    return id;
+  }
+
+  async function download(response, url, limit, privateOrigin, consume = result => result) {
+    if (remoteTransfers >= 4) throw new PlayerError('busy', 429);
+    const abort = new AbortController();
+    const cancel = () => abort.abort();
+    if (response.destroyed) cancel();
+    response.once('close', cancel);
+    remoteTransfers++;
+    try {
+      const result = await remote(url, limit, { clientSignal: abort.signal, privateOrigin });
+      abort.signal.throwIfAborted();
+      return await consume(result);
+    } finally {
+      remoteTransfers--;
+      response.off('close', cancel);
+    }
+  }
+
+  async function previewRemote(uid, request, response, body) {
+    const url = remoteUrl(body?.url);
+    const privateOrigin = body?.allowPrivate === true ? url.origin : undefined;
+    if (privateOrigin && request.headers['x-trim-isadmin'] !== 'true') {
+      throw new PlayerError('remote-admin', 403);
+    }
+    const result = await download(response, url.href, manifestLimit, privateOrigin);
+    const { assets, model } = parseModel(result.data, result.url, {
+      resolve: resolveRemote, filename: remoteName(result.url)
+    });
+    const resources = new Map(assets.map(asset => [asset.id, asset]));
+    const network = { privateOrigin, sizes: new Map(), bytes: 0 };
+    return { id: openSession(uid, null, resources, network), model, warnings: [] };
+  }
+
+  async function remoteAsset(req, res, session, asset) {
+    if (session.network.privateOrigin && req.headers['x-trim-isadmin'] !== 'true') {
+      throw new PlayerError('remote-admin', 403);
+    }
+    try {
+      await download(res, asset.file, asset.maximum, session.network.privateOrigin, async ({ data }) => {
+        const sizes = session.network.sizes;
+        const total = session.network.bytes - (sizes.get(asset.id) ?? 0) + data.length;
+        if (total > maxModelBytes) throw new PlayerError('too-large', 413);
+        sizes.set(asset.id, data.length);
+        session.network.bytes = total;
+        res.setTimeout(18000, () => res.destroy());
+        res.writeHead(200, { 'content-type': asset.mime, 'content-length': data.length });
+        const sent = finished(res, { cleanup: true });
+        res.end(data);
+        // A slow client still holds the downloaded buffer in memory.
+        await sent;
+      });
+    } catch (error) {
+      if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
+      throw error;
+    }
+  }
+
+  async function listModels(uid, folder) {
+    const check = await permission(api, uid, folder);
+    await requireAcl(check, folder);
+    const entries = (await files.list(folder)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const models = [];
+    const folders = [];
+    for (let offset = 0; offset < entries.length; offset += 32) {
+      const candidates = entries.slice(offset, offset + 32).map(entry => ({ ...entry, path: path.posix.join(folder, entry.name) }));
+      const allowed = await check(candidates.map(entry => entry.path));
+      for (const entry of candidates) {
+        if (allowed.has(entry.path)) (entry.directory ? folders : models).push({ name: entry.name, path: entry.path });
+      }
+    }
+    return { models, folders };
+  }
+
+  async function preview(uid, file) {
+    if (!/\.json$/i.test(file)) throw new PlayerError('not-model');
+    const check = await permission(api, uid, file);
+    await requireAcl(check, file);
+    const { assets, model } = parseModel(await files.read(file, manifestLimit), file);
+    const resources = new Map();
+    const warnings = [];
+    let total = 0;
+    for (let offset = 0; offset < assets.length; offset += 16) {
+      const group = assets.slice(offset, offset + 16);
+      const results = await Promise.all(group.map(async asset => {
+        try { return await files.probe(asset.file, asset.maximum); }
+        catch (error) {
+          if (!(error instanceof PlayerError)) throw error;
+          return error;
+        }
+      }));
+      const allowed = await check(group.filter((_, index) => typeof results[index] === 'number').map(asset => asset.file));
+      for (const [index, asset] of group.entries()) {
+        const result = results[index];
+        const error = result instanceof PlayerError ? result :
+          allowed.has(asset.file) ? null : new PlayerError('user-denied', 403);
+        if (error) {
+          if (asset.required) throw new PlayerError(error.code, error.status, asset.name);
+          warnings.push({ name: asset.name, code: error.code });
+        } else {
+          total += result;
+          if (total > maxModelBytes) throw new PlayerError('too-large', 413);
+          resources.set(asset.id, asset);
+        }
+      }
+    }
+    const exists = id => resources.has(id);
+    model.motions = model.motions.map(group => ({
+      ...group, entries: group.entries.filter(entry => exists(entry.asset))
+        .map(entry => ({ ...entry, sound: exists(entry.sound) ? entry.sound : null }))
+    })).filter(group => group.entries.length);
+    model.expressions = model.expressions.filter(entry => exists(entry.asset));
+    if (!exists(model.physics)) model.physics = null;
+    if (!exists(model.pose)) model.pose = null;
+    if (!exists(model.displayInfo)) model.displayInfo = null;
+    return { id: openSession(uid, file, resources), model, warnings };
+  }
+
+  return http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+    res.setHeader('cache-control', 'no-store');
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('content-security-policy', policy);
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      if (url.pathname !== prefix && !url.pathname.startsWith(`${prefix}/`)) throw new PlayerError('not-found', 404);
+      const route = url.pathname.slice(prefix.length) || '/';
+      if (req.method === 'GET' && route === '/health') {
+        res.writeHead(204).end();
+        return;
+      }
+      const uid = gatewayUid(req);
+      const staticFile = staticFiles.get(route) ??
+        (/^\/vendor\/shaders\/[a-z]+\.(?:vert|frag)$/.test(route) ? route.slice(1) : null);
+      if (req.method === 'GET' && staticFile) {
+        const file = path.join(root, staticFile);
+        const stat = await lstat(file);
+        if (!stat.isFile()) throw new PlayerError('not-found', 404);
+        res.writeHead(200, { 'content-type': mimeTypes[path.extname(file)] || 'text/plain',
+          'content-length': stat.size });
+        await pipeline(createReadStream(file), res);
+        return;
+      }
+      if (req.method === 'GET' && route === '/api/folders') {
+        const result = await api('getUserAccessibleFolders', { uid });
+        if (!Array.isArray(result?.paths)) throw new PlayerError('fnos-api', 503);
+        const paths = [...new Set(result.paths.flatMap(value => {
+          try { return [nasPath(value)]; } catch { return []; }
+        }))].slice(0, 256);
+        json(res, 200, { paths });
+        return;
+      }
+      if (req.method === 'GET' && route === '/api/options') {
+        json(res, 200, { allowPrivate: req.headers['x-trim-isadmin'] === 'true' });
+        return;
+      }
+      if (req.method === 'POST' && ['/api/models', '/api/preview', '/api/preview-url'].includes(route)) {
+        const body = await input(req);
+        const count = busy.get(uid) ?? 0;
+        if (count >= 4 || (!count && busy.size >= 32)) throw new PlayerError('busy', 429);
+        busy.set(uid, count + 1);
+        try {
+          let result;
+          if (route === '/api/preview-url') result = await previewRemote(uid, req, res, body);
+          else {
+            const file = nasPath(body?.path);
+            result = route === '/api/preview' ? await preview(uid, file) : await listModels(uid, file);
+          }
+          json(res, 200, result);
+        } finally {
+          const remaining = busy.get(uid) - 1;
+          if (remaining) busy.set(uid, remaining);
+          else busy.delete(uid);
+        }
+        return;
+      }
+      const assetRoute = /^\/api\/preview\/([a-f0-9-]{36})\/asset\/(0|[1-9][0-9]{0,2})$/.exec(route);
+      const leaseRoute = /^\/api\/preview\/([a-f0-9-]{36})$/.exec(route);
+      if (req.method === 'DELETE' && leaseRoute) {
+        if (req.headers['sec-fetch-site'] === 'cross-site') throw new PlayerError('bad-request');
+        const session = sessions.get(leaseRoute[1]);
+        if (session?.uid === uid) sessions.delete(leaseRoute[1]);
+        res.writeHead(204).end();
+        return;
+      }
+      if (req.method === 'GET' && assetRoute) {
+        const session = sessions.get(assetRoute[1]);
+        const asset = session?.resources.get(Number(assetRoute[2]));
+        if (!session || session.uid !== uid || !asset) throw new PlayerError('not-found', 404);
+        if (session.until <= now()) {
+          sessions.delete(assetRoute[1]);
+          throw new PlayerError('expired', 410);
+        }
+        if (session.network) {
+          await remoteAsset(req, res, session, asset);
+          return;
+        }
+        const check = await permission(api, uid, asset.file);
+        const allowed = await check([session.file, asset.file]);
+        if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
+        const { handle, size } = await files.stream(asset.file, asset.maximum);
+        try {
+          res.writeHead(200, { 'content-type': asset.mime, 'content-length': size });
+          if (size) await pipeline(handle.createReadStream({ start: 0, end: size - 1, autoClose: false }), res);
+          else res.end();
+        } finally {
+          await handle.close();
+        }
+        return;
+      }
+      throw new PlayerError('not-found', 404);
+    } catch (error) {
+      if (res.headersSent || res.destroyed) return res.destroy();
+      if (error instanceof PlayerError) json(res, error.status, { error: error.code, detail: error.detail });
+      else if (error?.code === 'ENOENT') json(res, 404, { error: 'not-found' });
+      else {
+        console.error('Live2D Player request failed', error?.code ?? error?.name);
+        json(res, 500, { error: 'internal' });
+      }
+    }
+  });
+}
+
+async function main() {
+  const socket = process.env.LIVE2D_SOCKET;
+  const token = process.env.TRIM_API_TOKEN;
+  if (!socket || !token) throw Error('Missing system socket or API token');
+  const server = createPlayerServer({ api: fnosApi(token) });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(socket, resolve);
+  });
+  await chmod(socket, 0o660);
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      server.close();
+      server.closeAllConnections();
+    });
+  }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}

@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict';
+import { lstat, open, readdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { once } from 'node:events';
+import { chromium } from 'playwright-core';
+import { PlayerError, prefix } from '../app/access.mjs';
+import { createPlayerServer } from '../app/server.mjs';
+
+const root = path.resolve('.cache/CubismSdkForWeb-5-r.5/Samples/Resources');
+const folder = '/vol1/Live2D 测试';
+const mapped = file => path.join(root, file.slice(folder.length + 1));
+let granted = true;
+const files = {
+  async list(file) {
+    return (await readdir(mapped(file), { withFileTypes: true })).filter(entry => entry.isDirectory() || entry.name.endsWith('.model3.json'))
+      .map(entry => ({ name: entry.name, directory: entry.isDirectory() }));
+  },
+  async read(file) {
+    if (file.endsWith('/plain.json')) return Buffer.from('{"ordinary":true}');
+    const name = path.posix.basename(file);
+    return readFile(path.join(root, name.split('.')[0], name));
+  },
+  async probe(file) {
+    try { return (await lstat(mapped(file))).size; }
+    catch { throw new PlayerError('missing-file', 404); }
+  },
+  async stream(file) {
+    const handle = await open(mapped(file));
+    return { handle, size: (await handle.stat()).size };
+  }
+};
+// The API sees the same NAS paths for each preview. The models actually live
+// in separate folders in Live2D's SDK archive.
+const api = async (method, { path: locations }) => method === 'getUserAccessibleFolders' ?
+  { paths: granted ? [folder, `${folder}/Mao`, `${folder}/Wanko`] : [] } :
+  locations.map(file => ({ path: file, readable: true }));
+async function fixtureFolder(model) {
+  const dir = path.join(root, model);
+  await readdir(dir);
+  return `${folder}/${model}/${model}.model3.json`;
+}
+let releaseIdle;
+const pendingIdle = new Promise(resolve => { releaseIdle = resolve; });
+let delayIdle = true;
+const remote = async url => {
+  const location = new URL(url);
+  if (delayIdle && location.pathname === '/Wanko/motions/idle_01.motion3.json') await pendingIdle;
+  return { url, data: await readFile(path.join(root, decodeURIComponent(location.pathname))) };
+};
+const server = createPlayerServer({ api, files, remote, root: path.resolve('.cache/stage/public') });
+server.listen(0, '127.0.0.1');
+await once(server, 'listening');
+const base = `http://127.0.0.1:${server.address().port}${prefix}`;
+const browser = await chromium.launch({
+  ...(process.env.LIVE2D_BROWSER ? { executablePath: process.env.LIVE2D_BROWSER } :
+    process.platform === 'win32' ? { channel: 'msedge' } : {}),
+  args: ['--enable-webgl', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+});
+const modelUrl = name => fixtureFolder(name).then(file => `${base}/open?${new URLSearchParams({ path: file })}`);
+const auth = { 'x-trim-userid': '1000', 'x-trim-isadmin': 'true' };
+const page = await browser.newPage({
+  extraHTTPHeaders: auth, colorScheme: 'light', locale: 'zh-CN', viewport: { width: 1000, height: 740 }
+});
+await page.addInitScript(() => {
+  const NativeAudio = window.Audio;
+  window.Audio = function (...args) {
+    const audio = new NativeAudio(...args);
+    window.testMotionAudio = audio;
+    return audio;
+  };
+});
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+page.on('console', message => { if (message.type() === 'error' && !/status of (400|403)/.test(message.text())) errors.push(message.text()); });
+const screenshot = () => page.locator('#canvas').screenshot({ animations: 'disabled' });
+async function waitForModel(name) {
+  await page.waitForFunction(expected => {
+    const title = document.getElementById('model-name');
+    return !title.hidden && title.textContent === expected;
+  }, name, { timeout: 10000 }).catch(async error => {
+    throw new Error(`${error.message}\nExpected ${name}\n${await page.locator('body').innerText()}\n${errors.join('\n')}`);
+  });
+}
+
+async function verifyLocales() {
+  const localized = await browser.newPage({ extraHTTPHeaders: auth, locale: 'zh-HK', viewport: { width: 400, height: 720 } });
+  localized.setDefaultTimeout(10_000);
+  try {
+    await localized.goto(`${base}/`);
+    await localized.getByRole('button', { name: '開啟模型', exact: true }).waitFor();
+    assert.equal(await localized.locator('html').getAttribute('lang'), 'zh-TW');
+    await localized.getByRole('button', { name: '輸入網址', exact: true }).click();
+    await localized.getByRole('switch', { name: '允許存取此內部網站' }).waitFor();
+
+    const callback = new URL(`${base}/callback.html`);
+    callback.search = new URLSearchParams({ lang: 'en', appName: 'appstore.live2d.player',
+      method: 'pickUserFile', state: 'a'.repeat(48), status: 'cancel' });
+    await localized.goto(callback.href);
+    await localized.getByText('The authorization process has ended. You can close this window.').waitFor();
+    assert.equal(await localized.title(), 'Live2D Player · Folder Access');
+
+    // Run the real SDK in an iframe and answer only the host calls used by the player.
+    const host = `${base}/test-host`;
+    await localized.route(host, route => route.fulfill({ contentType: 'text/html', body: `
+      <!doctype html><script>
+        let configReply;
+        window.emitLanguage = language => {
+          document.querySelector('iframe').contentWindow.postMessage({
+            penpal: 'call', methodName: '$emit', args: ['os/language', language], id: 'language-event'
+          }, location.origin);
+        };
+        window.addEventListener('message', ({ source, data, origin }) => {
+          if (origin !== location.origin || source !== document.querySelector('iframe').contentWindow) return;
+          const reply = value => source.postMessage({
+            penpal: 'reply', resolution: 'fulfilled', id: data.id, returnValue: value
+          }, origin);
+          if (data.penpal === 'syn') source.postMessage({
+            penpal: 'synAck', id: 'test-player', appName: 'appstore.live2d.player',
+            methodNames: ['getPlatformConfig', 'bus.$on', 'pickUserFile']
+          }, origin);
+          if (data.penpal !== 'call') return;
+          if (data.methodName === 'getPlatformConfig') {
+            configReply = reply;
+            window.replyConfig = (language = 'en-US') => configReply({ language, systemLanguage: 'zh-CN', theme: 'dark' });
+          }
+          if (data.methodName === 'bus.$on') reply();
+          if (data.methodName === 'pickUserFile') {
+            window.pickerTitle = data.args[0].title;
+            reply({ code: 0, data: [] });
+          }
+        });
+      </script><iframe style="width:100%;height:96vh;border:0"></iframe>` }));
+    await localized.goto(host);
+    await localized.locator('iframe').evaluate((frame, url) => { frame.src = url; }, await modelUrl('Mao'));
+    await localized.waitForFunction(() => typeof window.replyConfig === 'function');
+    await localized.evaluate(() => window.replyConfig());
+    const hosted = localized.frameLocator('iframe');
+    await hosted.locator('html[lang=en][data-theme=dark]').waitFor();
+    await hosted.getByRole('button', { name: 'Mao', exact: true }).waitFor();
+    assert.equal(await hosted.locator('#controls').textContent(), 'Controls');
+    await hosted.locator('#controls').click();
+    await hosted.getByRole('button', { name: 'Model', exact: true }).click();
+    await hosted.getByRole('searchbox', { name: 'Search model parameters or parts' }).fill('xyz');
+    await hosted.getByText('No matching fields.').waitFor();
+    await localized.evaluate(() => window.emitLanguage('zh-Hant-HK'));
+    await hosted.getByText('沒有符合條件的項目。').waitFor();
+    assert.equal(await hosted.locator('#model-filter').inputValue(), 'xyz');
+    assert.deepEqual(await hosted.locator('#scene-cast button').allTextContents(), ['Mao']);
+    await hosted.getByRole('button', { name: '加入模型' }).click();
+    await hosted.getByRole('button', { name: '選擇 NAS 資料夾' }).click();
+    await localized.waitForFunction(() => window.pickerTitle === '選擇模型資料夾');
+    await localized.evaluate(() => window.emitLanguage('en-GB'));
+    await hosted.getByRole('button', { name: 'Choose NAS Folder' }).waitFor();
+    await hosted.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await hosted.locator('#model-filter').fill('');
+    assert.match(await hosted.locator('#model-settings input[type=number]').first().getAttribute('title'), /^Default:/);
+    await hosted.locator('#toggle-character').click();
+    assert.equal(await hosted.locator('#scene-cast button').first().getAttribute('title'), 'Mao (hidden)');
+    const plain = `${base}/open?${new URLSearchParams({ path: `${folder}/plain.json` })}`;
+    await localized.locator('iframe').evaluate((frame, url) => { frame.src = url; }, plain);
+    await hosted.getByText(/這不是可預覽的 Live2D/).waitFor();
+    await localized.evaluate(() => window.emitLanguage('en-US'));
+    await hosted.getByText(/This file is not a supported Live2D model/).waitFor();
+    await localized.evaluate(() => window.replyConfig('zh-CN'));
+    await hosted.locator('html[data-theme=dark]').waitFor();
+    assert.equal(await hosted.locator('html').getAttribute('lang'), 'en');
+  } finally {
+    await localized.close();
+  }
+}
+
+try {
+  await verifyLocales();
+  console.log('Chromium verified browser locale fallback, hosted language changes, and localized folder authorization.');
+  await page.goto(`${base}/`);
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'light');
+  await page.getByRole('button', { name: '输入网址', exact: true }).click();
+  await page.getByRole('switch', { name: '允许访问此内网站点' }).waitFor();
+  assert.equal(await page.getByRole('switch').isChecked(), false);
+  assert.equal(await page.locator('#nas-source').isVisible(), false);
+  await page.locator('#model-url').fill('https://models.test/Wanko/Wanko.model3.json');
+  await page.getByRole('button', { name: '打开网址', exact: true }).click();
+  await waitForModel('Wanko');
+  await page.locator('#controls').click();
+  await page.locator('#interaction-tab').click();
+  await page.locator('#auto-idle').uncheck();
+  const idleResponse = page.waitForResponse(response => /\/asset\//.test(response.url()));
+  delayIdle = false;
+  releaseIdle();
+  await idleResponse;
+  await page.locator('#play-tab').click();
+  assert.equal(await page.locator('#timeline').isDisabled(), true);
+  await page.locator('#interaction-tab').click();
+  await page.locator('#auto-idle').check();
+  await page.locator('#play-tab').click();
+  await page.waitForFunction(() => !document.getElementById('timeline').disabled);
+  await page.locator('#controls').click();
+  await page.screenshot({ path: '.cache/player-light.png' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.locator('html[data-theme=dark]').waitFor();
+  await page.locator('#open').click();
+  await page.getByRole('button', { name: '网址', exact: true }).click();
+  await page.getByRole('switch').waitFor();
+  await page.screenshot({ path: '.cache/player-dark-dialog.png' });
+  await page.goto(`${base}/open?${new URLSearchParams({ path: `${folder}/plain.json` })}`);
+  await page.getByText(/这不是可预览的 Live2D/).waitFor();
+  granted = false;
+  await page.goto(await modelUrl('Wanko'));
+  await page.getByText('授权模型所在目录', { exact: true }).waitFor();
+  granted = true;
+  await page.locator('#retry').click();
+  await page.locator('#model-name').waitFor();
+  assert.equal(await page.locator('#model-name').textContent(), 'Wanko');
+  assert.equal(await page.locator('#panel').isVisible(), false);
+  await page.locator('#controls').click();
+  const wankoAction = page.getByRole('button', { name: 'touch_02', exact: true });
+  await wankoAction.click();
+  await page.locator('#motions button[aria-pressed=true]').waitFor();
+  await page.locator('#pause').click();
+  await page.locator('#controls').click();
+  await page.waitForTimeout(500);
+  const box = await page.locator('#canvas').boundingBox();
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(center.x, center.y);
+  await page.waitForTimeout(250);
+  const original = await screenshot();
+  const tapRequests = [];
+  page.on('request', request => { if (/\/asset\//.test(request.url())) tapRequests.push(request.url()); });
+  await page.mouse.down();
+  await page.mouse.move(center.x + 160, center.y + 60, { steps: 12 });
+  await page.mouse.up();
+  assert.notDeepEqual(await screenshot(), original, 'drag updates the rendered scene');
+  assert.equal(tapRequests.length, 0);
+  await page.locator('#fit').click();
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.wheel(0, -200);
+  assert.notDeepEqual(await screenshot(), original, 'wheel zoom updates the rendered scene');
+  await page.locator('#fit').click();
+  const beforePinch = await screenshot();
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, offset) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: type === 'touchEnd' ? [] : [
+      { x: center.x - offset, y: center.y, id: 1 }, { x: center.x + offset, y: center.y, id: 2 }
+    ]
+  });
+  await touch('touchStart', 30);
+  await touch('touchMove', 70);
+  await touch('touchMove', 110);
+  await touch('touchEnd');
+  await cdp.detach();
+  assert.notDeepEqual(await screenshot(), beforePinch, 'pinch zoom updates the rendered scene');
+  assert.equal(tapRequests.length, 0, 'pinch must not trigger a model hit area');
+  await page.locator('#fit').click();
+  for (const dy of [0, 50, -50, 100, -100, 150, -150]) {
+    await page.mouse.click(center.x, center.y + dy);
+    await page.waitForTimeout(60);
+    if (tapRequests.length) break;
+  }
+  await page.locator('#canvas').screenshot({ path: '.cache/wanko-smoke.png' });
+  assert.ok(tapRequests.length, 'a tap inside Wanko triggers a TapBody asset request');
+  await page.locator('#open').click();
+  await page.getByRole('button', { name: `${folder}/Mao`, exact: true }).click();
+  await page.getByRole('button', { name: 'Mao.model3.json', exact: true }).click();
+  await waitForModel('Mao');
+  assert.equal(await page.locator('#model-name').textContent(), 'Mao');
+  await page.locator('#controls').click();
+  await page.locator('#expression-tab').click();
+  await page.getByRole('button', { name: 'exp_01', exact: true }).click();
+  await page.locator('#expressions button[aria-pressed=true]').waitFor();
+  await page.getByRole('button', { name: '清除表情' }).click();
+  assert.equal(await page.locator('#expressions button[aria-pressed=true]').count(), 0);
+  await page.locator('#model-tab').click();
+  await page.locator('#model-filter').fill('ParamAngleX');
+  const angle = page.getByRole('spinbutton', { name: '角度 X 数值', exact: true });
+  await angle.fill('25');
+  await angle.press('Tab');
+  await page.locator('#show-edited').check();
+  assert.equal(await page.locator('.model-field').count(), 1);
+  assert.equal(await angle.inputValue(), '25');
+  await page.getByRole('button', { name: '角度 X 复位', exact: true }).click();
+  assert.equal(await page.locator('.model-field').count(), 0);
+  await page.locator('#show-edited').uncheck();
+  await page.locator('#model-filter').clear();
+  await page.locator('#model-kind').selectOption('parts');
+  assert.ok(await page.locator('.model-field').count(), 'Mao exposes part opacities');
+  await page.locator('#model-filter').fill('Part');
+  await page.screenshot({ path: '.cache/player-controls-model.png' });
+  await page.locator('#interaction-tab').click();
+  await page.getByRole('switch', { name: '物理效果' }).uncheck();
+  await page.locator('#physics-forces summary').click();
+  await page.locator('#wind-x').fill('1.5');
+  await page.locator('#wind-x').press('Tab');
+  await page.locator('#reset-forces').click();
+  assert.equal(await page.locator('#wind-x').inputValue(), '0');
+  await page.locator('#view-tab').click();
+  await page.locator('#rotation').evaluate(el => { el.value = '35'; el.dispatchEvent(new Event('input')); });
+  await page.locator('#flip-x').check();
+  await page.locator('#background').selectOption('transparent');
+  const captured = page.waitForEvent('download');
+  await page.locator('#snapshot').click();
+  const download = await captured;
+  assert.equal(download.suggestedFilename(), 'Mao.png');
+  const screenshotBytes = await readFile(await download.path());
+  const pixels = await page.evaluate(async base64 => {
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const data = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    return { transparentEdge: data[3] === 0, occupied: data.some((value, index) => index % 4 === 3 && value > 0) };
+  }, screenshotBytes.toString('base64'));
+  assert.deepEqual(pixels, { transparentEdge: true, occupied: true });
+  await page.locator('#reset-view').click();
+  assert.equal(await page.locator('#rotation').inputValue(), '0');
+  assert.equal(await page.locator('#flip-x').isChecked(), false);
+  await page.setViewportSize({ width: 390, height: 730 });
+  const dimensions = await page.locator('.content').evaluate(element => getComputedStyle(element).flexDirection);
+  assert.equal(dimensions, 'column');
+  await page.locator('#canvas').screenshot({ path: '.cache/mao-smoke.png' });
+  await page.goto(`${base}/`);
+  await page.locator('#choose-url').click();
+  await page.locator('#model-url').fill('https://models.test/Haru/Haru.model3.json');
+  await page.locator('#submit-url').click();
+  await waitForModel('Haru');
+  await page.locator('#controls').click();
+  const audioAction = page.locator('#motions').getByRole('button', { name: /26|06|talk/i }).first();
+  await audioAction.click();
+  await page.waitForFunction(() => window.testMotionAudio?.readyState >= 2);
+  await page.locator('#mute-motion').check();
+  assert.equal(await page.evaluate(() => window.testMotionAudio.muted), true);
+  await page.locator('#play-speed').selectOption('1.5');
+  assert.equal(await page.evaluate(() => window.testMotionAudio.playbackRate), 1.5);
+  await page.locator('#timeline').evaluate(el => {
+    el.value = String(Number(el.max) / 2);
+    el.dispatchEvent(new Event('input'));
+  });
+  await page.getByRole('button', { name: '继续播放' }).waitFor();
+  assert.equal(await page.evaluate(() => window.testMotionAudio.paused), true);
+  await page.locator('#timeline').evaluate(el => {
+    el.value = el.max;
+    el.dispatchEvent(new Event('input'));
+  });
+  await page.getByRole('button', { name: '继续播放' }).click();
+  await page.waitForFunction(() => {
+    const input = document.getElementById('timeline');
+    return input.valueAsNumber < Number(input.max) / 2;
+  });
+  await page.waitForFunction(() => window.testMotionAudio && !window.testMotionAudio.paused);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  assert.equal(await page.evaluate(() => window.testMotionAudio.paused), true);
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => window.testMotionAudio && !window.testMotionAudio.paused);
+  await page.locator('#stop-motion').click();
+  assert.equal(await page.locator('#timeline').isDisabled(), true);
+  assert.deepEqual(errors, []);
+  // Explicitly cause and recover a local Chromium graphics reset.
+  const extension = await page.locator('#canvas').evaluate(canvas => {
+    window.testContextExtension = canvas.getContext('webgl2').getExtension('WEBGL_lose_context');
+    window.testContextExtension?.loseContext();
+    return Boolean(window.testContextExtension);
+  });
+  assert.equal(extension, true);
+  await page.getByText('图形环境已断开', { exact: true }).waitFor();
+  assert.equal(await page.locator('#retry').isVisible(), false);
+  await page.evaluate(() => window.testContextExtension.restoreContext());
+  await page.getByText('图形环境已恢复', { exact: true }).waitFor();
+  await page.locator('#retry').click();
+  await waitForModel('Haru').catch(async error => {
+    throw new Error(`${error.message}\n播放器状态 ${await page.locator('#empty-message').textContent()}\n${errors.join('\n')}`);
+  });
+  assert.equal(await page.locator('#stage-tools').isVisible(), true);
+  await page.setViewportSize({ width: 1000, height: 740 });
+  await page.goto(await modelUrl('Mao'));
+  await waitForModel('Mao');
+  await page.locator('#append-model').click();
+  assert.equal(await page.locator('#browser-title').textContent(), '追加模型');
+  await page.getByRole('button', { name: folder, exact: true }).click();
+  await page.getByRole('button', { name: '📁 Mao', exact: true }).click();
+  await page.getByRole('button', { name: 'Mao.model3.json', exact: true }).click();
+  await waitForModel('Mao (2)');
+  const firstActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao', exact: true });
+  const secondActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao (2)', exact: true });
+  assert.equal(await page.locator('#scene-cast button').count(), 2);
+  await page.locator('#controls').click();
+  await page.locator('#model-tab').click();
+  await page.locator('#model-filter').fill('ParamAngleX');
+  const secondAngle = page.getByRole('spinbutton', { name: '角度 X 数值', exact: true });
+  await secondAngle.fill('25');
+  await secondAngle.press('Tab');
+  await firstActor.click();
+  await page.locator('#model-filter').fill('ParamAngleX');
+  assert.notEqual(await secondAngle.inputValue(), '25');
+  await secondActor.click();
+  await page.locator('#model-filter').fill('ParamAngleX');
+  assert.equal(await secondAngle.inputValue(), '25');
+  await page.locator('#play-tab').click();
+  await page.locator('#motion-tab').click();
+  await page.locator('#motions').getByRole('button', { name: 'mtn_02', exact: true }).click();
+  await page.locator('#playing-name').filter({ hasText: /^mtn_02$/ }).waitFor();
+  await firstActor.click();
+  assert.notEqual(await page.locator('#playing-name').textContent(), 'mtn_02');
+  await secondActor.click();
+  assert.equal(await page.locator('#playing-name').textContent(), 'mtn_02');
+  await page.locator('#send-back').click();
+  assert.deepEqual(await page.locator('#scene-cast button').allTextContents(), ['Mao (2)', 'Mao']);
+  await page.locator('#view-tab').click();
+  await page.locator('#background').selectOption('transparent');
+  const sceneDownload = page.waitForEvent('download');
+  await page.locator('#capture-scene').click();
+  const scene = await sceneDownload;
+  assert.equal(scene.suggestedFilename(), 'Live2D 场景.png');
+  const sceneImage = await readFile(await scene.path());
+  const leftRight = await page.evaluate(async base64 => {
+    const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    const counts = [0, 0];
+    for (let y = 0; y < image.height; y++) for (let x = 0; x < image.width; x++) {
+      if (image.data[(y * image.width + x) * 4 + 3] > 200) counts[x < image.width / 2 ? 0 : 1]++;
+    }
+    return counts;
+  }, sceneImage.toString('base64'));
+  assert.ok(leftRight.every(count => count > 1000), `PNG contains two visible characters: ${leftRight}`);
+  await scene.saveAs('.cache/duplicate-scene.png');
+  await page.locator('#remove-character').click();
+  await waitForModel('Mao');
+  assert.equal(await page.locator('#scene-cast button').count(), 1);
+  console.log('Chromium verified playback, duplicate actors with independent settings, scene PNG export and removal.');
+} finally {
+  await browser.close();
+  server.close();
+}

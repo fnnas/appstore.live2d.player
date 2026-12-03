@@ -1,0 +1,56 @@
+# Repository Guidelines
+
+## Project Structure
+
+- `app/` contains the Bun backend, static HTML and CSS, and fnOS desktop and file-opening configuration in `app/ui/config`.
+- `web/` contains the TypeScript player, Cubism renderer, controls, and authorization UI. `test/` contains backend and browser tests.
+- `package/` holds the FPK manifest, lifecycle scripts, icons, and localized descriptions. `scripts/` builds and packs the app. `.github/workflows/main.yml` defines the manual build and optional prerelease.
+
+## Build and Development
+
+Use Node.js 22 or newer and Python 3 to build. fnOS runs the packaged backend with Bun 1.3.9 or newer.
+
+- `npm ci` installs the locked dependencies.
+- `npm run build` verifies the Cubism SDK archive, bundles the browser code, and creates the FPK and SHA-256 file in `dist/`.
+- `npm test` runs the backend tests with Node's test runner.
+- `npm run test:browser` starts a local test server and runs the Playwright smoke test against the built assets. Build first. Windows uses Edge by default. Set `LIVE2D_BROWSER` to use a specific Chromium executable.
+
+## Coding Style
+
+Use LF line endings, two-space indentation in JavaScript, TypeScript, and JSON, and four spaces in Python and shell scripts. Follow the existing single-quoted strings and semicolons in JavaScript and TypeScript. Use descriptive `camelCase` names in those modules and `snake_case` in Python. Run `actionlint .github/workflows/main.yml` for workflow changes.
+
+Preserve fnOS user and directory authorization checks and the destination checks for remote URLs. Keep generated files in `.cache/` or `dist/`. When changing the package version, update `package/manifest`, `package.json`, and `package-lock.json` together.
+
+## Localization
+
+- Refer to the platform as `系统`, `系統`, or `system` in user-facing app copy for both editions. Markdown documentation may name the platforms.
+- Add UI strings to `web/messages.ts` for all three locales. Use `data-i18n` bindings for markup and `msg()` with `localize()` for dynamic UI. App Center descriptions live separately in `package/i18n/`.
+- Use calling codes only as internal catalog keys (`86` for `zh-CN`, `886` for `zh-TW`, `1` for `en`). Keep standard language tags in the SDK, HTML `lang`, and authorization callbacks.
+- Read the host language through `getPlatformConfig()` and apply web-host `os/language` events in place, preserving scene and control state. Standalone players follow the browser locale. Authorization callbacks inherit the player's locale. English is the fallback. See the [international developer documentation](https://developer.fygonas.com/api/platform-config).
+- After building, run `npm run test:browser` to verify standalone language detection, simulated host switching with scene state intact, and localized authorization. Record whether the change was tested on a NAS.
+
+## Testing
+
+Place backend regression cases in `test/*.test.mjs` and browser flows in `test/browser.mjs`. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser smoke test for playback, scene controls, and PNG export changes.
+
+## Commits and Pull Requests
+
+Follow the Grafana, Alloy, and Loki repositories' commit style.
+
+- Use `<type>: <中文变更摘要>`. Match the change, for example `feat` for features or `fix` for bugs.
+- Open the body with brief Chinese paragraphs that explain the change and resulting behavior.
+- Group changes by repository-relative path. Files that share a change can share a group. Separate groups with blank lines and use `- <主题> <动作>：<具体变化>` with `新增`, `修改`, `修复`, or `删除`.
+
+```text
+feat: 新增飞牛安装包构建流程
+
+在 GitHub Actions 中手动构建飞牛安装包，并上传安装包和校验文件。
+
+.github/workflows/main.yml
+- 打包流程 新增：运行后端测试并上传构建产物。
+
+README.md
+- 使用说明 修改：记录手动构建和可选预发布的操作步骤。
+```
+
+Keep validation results in the pull request or work report. Pull requests should describe the resulting behavior, link related issues, and include screenshots for UI changes.

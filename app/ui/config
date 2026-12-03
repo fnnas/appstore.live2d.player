@@ -1,0 +1,25 @@
+{
+  ".url": {
+    "appstore.live2d.player.main": {
+      "title": "Live2D Player",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/appstore-live2d-player",
+      "gatewaySocket": "app.sock",
+      "url": "/app/appstore-live2d-player",
+      "allUsers": true,
+      "control": { "accessPerm": "readonly" }
+    },
+    "appstore.live2d.player.open": {
+      "title": "Live2D Player",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "url": "/app/appstore-live2d-player/open",
+      "fileTypes": ["json"],
+      "noDisplay": true,
+      "allUsers": true
+    }
+  }
+}

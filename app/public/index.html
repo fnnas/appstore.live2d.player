@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Live2D Player</title>
+  <link rel="icon" href="/app/appstore-live2d-player/icon.png">
+  <link rel="stylesheet" href="/app/appstore-live2d-player/style.css">
+  <script defer src="/app/appstore-live2d-player/vendor/live2dcubismcore.min.js"></script>
+  <script type="module" src="/app/appstore-live2d-player/player.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <header class="toolbar">
+      <div class="brand"><img src="/app/appstore-live2d-player/icon.png" alt="" width="25" height="25"><strong>Live2D Player</strong></div>
+      <span id="model-name" class="model-name" hidden></span>
+      <div class="toolbar-actions">
+        <button id="open" type="button" data-i18n="openModel"></button>
+        <button id="append-model" class="primary" type="button" hidden data-i18n="appendModel"></button>
+        <button id="controls" type="button" aria-expanded="false" aria-controls="panel" disabled data-i18n="controls"></button>
+      </div>
+    </header>
+    <div class="content">
+      <section id="stage" class="stage" data-i18n-aria-label="preview">
+        <canvas id="canvas" tabindex="0" data-i18n-aria-label="canvasHelp"></canvas>
+        <div id="empty" class="empty">
+          <div class="empty-mark"><img src="/app/appstore-live2d-player/icon.png" alt="" width="54" height="54"></div>
+          <strong id="empty-title" data-i18n="openLive2d"></strong>
+          <p id="empty-message" role="status" data-i18n="openHelp"></p>
+          <div class="empty-actions">
+            <button id="choose" type="button" class="primary" data-i18n="chooseModel"></button>
+            <button id="alternate-grant" type="button" hidden data-i18n="manualFolder"></button>
+            <button id="choose-url" type="button" data-i18n="enterUrl"></button>
+            <button id="retry" type="button" hidden data-i18n="retry"></button>
+          </div>
+        </div>
+        <div id="stage-tools" class="stage-tools" hidden>
+          <button id="zoom-out" type="button" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
+          <span id="zoom-level" data-i18n-aria-label="zoomLevel">100%</span>
+          <button id="zoom-in" type="button" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
+          <button id="fit" type="button" data-i18n-title="fitShortcut" data-i18n="fit"></button>
+          <button id="exit-focus" type="button" hidden data-i18n="exitFullscreen"></button>
+        </div>
+        <div id="import-status" class="import-status" hidden>
+          <span id="import-message" role="status"></span>
+          <button id="fix-access" type="button" hidden data-i18n="authorizeThisFolder"></button>
+          <button id="pick-access" type="button" hidden data-i18n="manualFolder"></button>
+          <button id="dismiss-import" type="button" data-i18n-aria-label="dismissImport">×</button>
+        </div>
+        <div id="toast" class="toast" role="status" hidden></div>
+      </section>
+      <aside id="panel" class="panel" data-i18n-aria-label="modelControls" hidden>
+        <div class="tabs control-tabs" role="group" data-i18n-aria-label="controlCategories">
+          <button id="play-tab" type="button" aria-controls="play-pane" aria-pressed="true" data-i18n="play"></button>
+          <button id="view-tab" type="button" aria-controls="view-pane" aria-pressed="false" data-i18n="view"></button>
+          <button id="interaction-tab" type="button" aria-controls="interaction-pane" aria-pressed="false" data-i18n="interaction"></button>
+          <button id="model-tab" type="button" aria-controls="model-pane" aria-pressed="false" data-i18n="model"></button>
+        </div>
+        <section id="play-pane" class="control-pane" aria-labelledby="play-tab">
+          <div class="control-section transport">
+            <span id="playing-name" class="playing-name" data-i18n="noMotionSelected"></span>
+            <label class="timeline"><input id="timeline" type="range" min="0" max="1" step="any" value="0" data-i18n-aria-label="playbackPosition" disabled>
+              <span id="play-time">0:00 / 0:00</span>
+            </label>
+            <div class="control-row">
+              <button id="pause" type="button" aria-pressed="false" data-i18n="pause"></button>
+              <button id="restart-motion" type="button" disabled data-i18n="replay"></button>
+              <button id="stop-motion" type="button" disabled data-i18n="stop"></button>
+            </div>
+            <div class="control-row">
+              <label><input id="loop" type="checkbox"><span data-i18n="loop"></span></label>
+              <label><span data-i18n="speed"></span><select id="play-speed"><option value=".25">0.25×</option><option value=".5">0.5×</option>
+                <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
+            </div>
+            <div id="audio-controls" class="control-row" hidden>
+              <label><input id="mute-motion" type="checkbox"><span data-i18n="mute"></span></label>
+              <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
+              <label id="lip-control" hidden><input id="audio-lips" type="checkbox"><span data-i18n="lipSync"></span></label>
+            </div>
+          </div>
+          <div class="tabs asset-tabs" role="group" data-i18n-aria-label="playbackAssets">
+            <button id="motion-tab" type="button" aria-controls="motions" aria-pressed="true" data-i18n="motions"></button>
+            <button id="expression-tab" type="button" aria-controls="expressions" aria-pressed="false" data-i18n="expressions"></button>
+          </div>
+          <div id="motions" class="items"></div>
+          <div id="expressions" class="items" hidden></div>
+        </section>
+        <section id="view-pane" class="control-pane" aria-labelledby="view-tab" hidden>
+          <div class="control-section">
+            <div class="section-title"><h3 data-i18n="composition"></h3><button id="reset-view" type="button" class="quiet" data-i18n="resetView"></button></div>
+            <label class="setting-range"><span data-i18n="zoom"></span><output id="view-zoom-value">100%</output><input id="view-zoom" type="range" min="25" max="800" value="100"></label>
+            <label class="setting-range"><span data-i18n="rotation"></span><output id="rotation-value">0°</output><input id="rotation" type="range" min="-180" max="180" value="0"></label>
+            <div class="control-row">
+              <label><input id="flip-x" type="checkbox"><span data-i18n="flipX"></span></label>
+              <label><input id="flip-y" type="checkbox"><span data-i18n="flipY"></span></label>
+            </div>
+          </div>
+          <div class="control-section">
+            <h3 data-i18n="appearance"></h3>
+            <label class="setting-range"><span data-i18n="modelOpacity"></span><output id="model-opacity-value">100%</output><input id="model-opacity" type="range" min="0" max="100" value="100"></label>
+            <div class="control-row appearance">
+              <label><span data-i18n="background"></span><select id="background"><option value="default" data-i18n="themeDots"></option><option value="transparent" data-i18n="transparent"></option>
+                <option value="#ffffff" data-i18n="white"></option><option value="#202530" data-i18n="darkGray"></option><option value="#00b140" data-i18n="greenScreen"></option>
+                <option value="custom" data-i18n="custom"></option></select></label>
+              <input id="background-color" type="color" data-i18n-aria-label="backgroundColor" value="#e2e8f0" hidden>
+            </div>
+            <div class="control-row">
+              <button id="fullscreen" type="button" data-i18n="fullscreen"></button>
+              <button id="snapshot" type="button" data-i18n="savePng"></button>
+            </div>
+          </div>
+        </section>
+        <section id="interaction-pane" class="control-pane" aria-labelledby="interaction-tab" hidden>
+          <div class="control-section switch-list">
+            <h3 data-i18n="modelBehavior"></h3>
+            <label><span data-i18n="idleMotion"></span><input id="auto-idle" type="checkbox" role="switch" checked></label>
+            <label><span data-i18n="followGaze"></span><input id="follow" type="checkbox" role="switch" checked></label>
+            <label><span data-i18n="tapMotion"></span><input id="tap-enabled" type="checkbox" role="switch" checked></label>
+            <label><span data-i18n="autoBlink"></span><input id="blink-enabled" type="checkbox" role="switch" checked></label>
+            <label><span data-i18n="autoBreath"></span><input id="breath-enabled" type="checkbox" role="switch"></label>
+            <label><span data-i18n="physics"></span><input id="physics-enabled" type="checkbox" role="switch" checked></label>
+            <label><span data-i18n="poseEffects"></span><input id="pose-enabled" type="checkbox" role="switch" checked></label>
+          </div>
+          <details id="physics-forces" class="control-section">
+            <summary data-i18n="physicsForces"></summary>
+            <div class="force-grid">
+              <label><span data-i18n="gravityX"></span><input id="gravity-x" type="number" min="-3" max="3" step=".1" value="0"></label>
+              <label><span data-i18n="gravityY"></span><input id="gravity-y" type="number" min="-3" max="3" step=".1" value="-1"></label>
+              <label><span data-i18n="windX"></span><input id="wind-x" type="number" min="-3" max="3" step=".1" value="0"></label>
+              <label><span data-i18n="windY"></span><input id="wind-y" type="number" min="-3" max="3" step=".1" value="0"></label>
+            </div>
+            <button id="reset-forces" type="button" data-i18n="restoreDefaults"></button>
+          </details>
+        </section>
+        <section id="model-pane" class="control-pane" aria-labelledby="model-tab" hidden>
+          <div class="control-section model-filters">
+            <div class="model-filter-row">
+              <input id="model-filter" type="search" data-i18n-placeholder="searchNameId" data-i18n-aria-label="searchModel">
+              <button id="reset-edits" type="button" data-i18n="clearOverrides"></button>
+            </div>
+            <div class="control-row">
+              <select id="model-kind" data-i18n-aria-label="modelPropertyType"><option value="parameters" data-i18n="parameters"></option><option value="parts" data-i18n="parts"></option></select>
+              <label><input id="show-edited" type="checkbox"><span data-i18n="editedOnly"></span></label>
+            </div>
+            <small data-i18n="overrideHelp"></small>
+          </div>
+          <div id="model-settings" class="items"></div>
+        </section>
+      </aside>
+    </div>
+    <section id="scene-dock" data-i18n-aria-label="sceneCharacters" hidden>
+      <div id="scene-cast" role="group" data-i18n-aria-label="selectCharacter"></div>
+      <div class="scene-actions">
+        <button id="send-back" type="button" data-i18n-title="sendBack" data-i18n-aria-label="sendBack">↓</button>
+        <button id="bring-forward" type="button" data-i18n-title="bringForward" data-i18n-aria-label="bringForward">↑</button>
+        <button id="toggle-character" type="button" data-i18n="hide"></button>
+        <button id="remove-character" type="button" data-i18n="remove"></button>
+        <button id="capture-scene" type="button" data-i18n="captureScene"></button>
+      </div>
+    </section>
+  </main>
+  <dialog id="browser" aria-labelledby="browser-title">
+    <div class="browser-head"><strong id="browser-title" data-i18n="openModel"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
+    <nav class="source-tabs" data-i18n-aria-label="modelSource">
+      <button id="nas-tab" type="button" aria-controls="nas-source" aria-pressed="true" data-i18n="nasFiles"></button>
+      <button id="url-tab" type="button" aria-controls="url-source" aria-pressed="false" data-i18n="url"></button>
+    </nav>
+    <section id="nas-source" class="browser-content" aria-labelledby="nas-tab">
+      <button id="grant" type="button" class="primary" data-i18n="chooseNasFolder"></button>
+      <div id="folder-list"></div>
+      <p id="browser-message" role="status"></p>
+      <div id="model-list"></div>
+    </section>
+    <section id="url-source" class="browser-content" aria-labelledby="url-tab" hidden>
+      <form id="url-form" class="url-form">
+        <label for="model-url" data-i18n="modelUrl"></label>
+        <input id="model-url" type="url" inputmode="url" maxlength="4096" required
+          placeholder="https://example.com/model.model3.json" spellcheck="false" autocomplete="off">
+        <label id="private-option" class="private-option" hidden>
+          <input id="allow-private" type="checkbox" role="switch">
+          <span data-i18n="allowPrivate"></span>
+        </label>
+      </form>
+    </section>
+    <footer>
+      <form method="dialog"><button data-i18n="cancel"></button></form>
+      <button id="submit-url" type="submit" form="url-form" class="primary" hidden data-i18n="openUrl"></button>
+    </footer>
+  </dialog>
+</body>
+</html>

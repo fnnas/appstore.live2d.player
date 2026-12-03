@@ -1,0 +1,143 @@
+name: Build Live2D Player for fnOS
+run-name: Live2D Player package from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: Create a GitHub prerelease with the FPK and its checksum
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      filename: ${{ steps.package.outputs.filename }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: Read package metadata
+        id: package
+        run: |
+          appname=$(sed -n 's/^appname=//p' package/manifest)
+          version=$(sed -n 's/^version=//p' package/manifest)
+          platform=$(sed -n 's/^platform=//p' package/manifest)
+
+          if [[ "$appname" != appstore.live2d.player || "$platform" != all || ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=package/manifest::Expected the Live2D Player package, a three-part version, and platform=all."
+            exit 1
+          fi
+          if [[ "$version" != "$(node -p 'require("./package.json").version')" ]]; then
+            echo "::error file=package/manifest::Package version differs from package.json."
+            exit 1
+          fi
+
+          {
+            printf 'version=%s\n' "$version"
+            printf 'filename=%s.%s.%s.fpk\n' "$appname" "$version" "$platform"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cubism SDK archive
+        uses: actions/cache@v6
+        with:
+          path: .cache/CubismSdkForWeb-*.zip
+          key: cubism-web-${{ hashFiles('scripts/build.mjs') }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run backend tests
+        run: npm test
+
+      - name: Build FPK
+        run: npm run build
+
+      - name: Verify FPK checksum
+        working-directory: dist
+        env:
+          PACKAGE_FILENAME: ${{ steps.package.outputs.filename }}
+        run: |
+          test -s "$PACKAGE_FILENAME"
+          sha256sum --check --strict "$PACKAGE_FILENAME.sha256"
+
+      - name: Upload FPK and checksum
+        uses: actions/upload-artifact@v7
+        with:
+          name: live2d-player-fnos
+          path: |
+            dist/${{ steps.package.outputs.filename }}
+            dist/${{ steps.package.outputs.filename }}.sha256
+          if-no-files-found: error
+
+  release:
+    needs: package
+    if: ${{ inputs.make_release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: live2d-player-release-${{ needs.package.outputs.version }}
+    steps:
+      - name: Check out release commit and tags
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check release tag target
+        env:
+          PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          tag_ref="refs/tags/$PACKAGE_VERSION"
+          if git show-ref --verify --quiet "$tag_ref"; then
+            tag_commit=$(git rev-parse "$tag_ref^{commit}")
+            if [[ "$tag_commit" != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag $PACKAGE_VERSION points to $tag_commit instead of $GITHUB_SHA."
+              exit 1
+            fi
+          fi
+
+      - name: Download FPK and checksum
+        uses: actions/download-artifact@v8
+        with:
+          name: live2d-player-fnos
+          path: dist
+
+      - name: Create GitHub prerelease
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PACKAGE_VERSION: ${{ needs.package.outputs.version }}
+          PACKAGE_FILENAME: ${{ needs.package.outputs.filename }}
+        run: |
+          sha256sum --check --strict "$PACKAGE_FILENAME.sha256"
+          gh release create "$PACKAGE_VERSION" "$PACKAGE_FILENAME" "$PACKAGE_FILENAME.sha256" \
+            --target "$GITHUB_SHA" --prerelease --generate-notes \
+            --title "Live2D Player $PACKAGE_VERSION"

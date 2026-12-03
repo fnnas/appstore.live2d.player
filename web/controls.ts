@@ -1,0 +1,527 @@
+import { PlayerModel } from './renderer';
+import { localize, msg, t, type Text } from './i18n';
+
+const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const input = (id: string) => element<HTMLInputElement>(id);
+const button = (id: string) => element<HTMLButtonElement>(id);
+const select = (id: string) => element<HTMLSelectElement>(id);
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+type Kind = 'parameters' | 'parts';
+type Field = ReturnType<PlayerModel['getFields']>[number];
+type VisibleField = { field: Field; range: HTMLInputElement; number: HTMLInputElement; reset: HTMLButtonElement };
+type Label = { name: string; group: string };
+
+function formatValue(value: number) { return Number(value.toFixed(4)).toString(); }
+function formatTime(seconds: number) {
+  return `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+}
+function labels(entries: unknown): Map<string, Label> {
+  const map = new Map<string, Label>();
+  if (Array.isArray(entries)) for (const entry of entries) {
+    if (typeof entry?.Id !== 'string') continue;
+    map.set(entry.Id, {
+      name: typeof entry.Name === 'string' ? entry.Name.slice(0, 120) : '',
+      group: typeof entry.GroupId === 'string' ? entry.GroupId : ''
+    });
+  }
+  return map;
+}
+
+export function createControls({
+  toast, selectIdle, clearMotionSelection, stage, canvas, paintScene, sceneSize
+}: {
+  toast: (message: Text) => void;
+  selectIdle: () => void;
+  clearMotionSelection: () => void;
+  stage: HTMLElement;
+  canvas: HTMLCanvasElement;
+  paintScene: () => void;
+  sceneSize: () => number;
+}) {
+  let model: PlayerModel | null = null;
+  let display: Record<string, Map<string, Label>> = {};
+  let visible: VisibleField[] = [];
+  let lastRefresh = -Infinity;
+  const workspace = stage.closest<HTMLElement>('.workspace')!;
+  let audioContext: AudioContext | null = null;
+  type Sound = { audio: HTMLAudioElement; url: string; starting: boolean; blocked: boolean;
+    source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
+  const sounds = new Map<PlayerModel, Sound>();
+  const names = new WeakMap<PlayerModel, string>();
+  const preferences = new WeakMap<PlayerModel, { mute: boolean; volume: number; lips: boolean; idle: boolean }>();
+  function prefs(owner: PlayerModel) {
+    let value = preferences.get(owner);
+    if (!value) {
+      value = { mute: false, volume: 1, lips: false, idle: true };
+      preferences.set(owner, value);
+    }
+    return value;
+  }
+
+  function resetAudio(owner: PlayerModel) {
+    const sound = sounds.get(owner);
+    if (sound) {
+      sounds.delete(owner);
+      sound.audio.pause();
+      sound.audio.removeAttribute('src');
+      sound.source?.disconnect();
+      sound.analyser?.disconnect();
+      URL.revokeObjectURL(sound.url);
+    }
+    owner.lipLevel = 0;
+  }
+
+  function setAudio(data: Blob, owner: PlayerModel) {
+    resetAudio(owner);
+    const audio = new Audio();
+    const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false };
+    sounds.set(owner, sound);
+    audio.src = sound.url;
+    audio.addEventListener('error', () => {
+      if (sounds.get(owner) !== sound) return;
+      toast(msg('audioDecodeFailed'));
+      resetAudio(owner);
+    }, { once: true });
+    audio.addEventListener('loadedmetadata', () => syncAudio(owner, true));
+    applyAudio(owner);
+    syncAudio(owner, true);
+  }
+
+  function activateAudio(owner = model) {
+    if (!owner) return;
+    const sound = sounds.get(owner);
+    if (sound) sound.blocked = false;
+    if (prefs(owner).lips) {
+      try {
+        audioContext ??= new AudioContext();
+        if (audioContext.state === 'suspended') void audioContext.resume().catch(() => {});
+      } catch {}
+    }
+  }
+
+  function applyAudio(owner: PlayerModel) {
+    const sound = sounds.get(owner);
+    if (!sound) return;
+    const { audio } = sound;
+    const settings = prefs(owner);
+    audio.muted = settings.mute;
+    audio.volume = settings.volume;
+    audio.playbackRate = owner.speed;
+    if (!settings.lips || !owner.lipIds.length || sound.source) return;
+    try {
+      audioContext ??= new AudioContext();
+      sound.analyser = audioContext.createAnalyser();
+      sound.analyser.fftSize = 256;
+      sound.samples = new Float32Array(sound.analyser.fftSize);
+      sound.source = audioContext.createMediaElementSource(audio);
+      sound.source.connect(sound.analyser);
+      sound.analyser.connect(audioContext.destination);
+      void audioContext.resume().catch(() => {});
+    } catch {
+      toast(msg('lipSyncUnavailable'));
+    }
+  }
+
+  function syncAudio(owner: PlayerModel, force = false) {
+    const sound = sounds.get(owner), track = owner.track;
+    if (!sound || !track) return;
+    const { audio } = sound;
+    const time = track.time;
+    const validTime = Number.isFinite(audio.duration) && time < audio.duration;
+    const shouldPlay = !document.hidden && !owner.paused && time < track.duration &&
+      (!Number.isFinite(audio.duration) || validTime);
+    if (validTime && (force || Math.abs(audio.currentTime - time) > .22)) audio.currentTime = time;
+    if (!shouldPlay) audio.pause();
+    else if (audio.paused && !sound.starting && !sound.blocked) {
+      sound.starting = true;
+      void audio.play().catch(error => {
+        if (sounds.get(owner) !== sound) return;
+        if (error.name === 'NotAllowedError') {
+          sound.blocked = true;
+          toast(msg('audioBlocked'));
+        }
+      }).finally(() => { sound.starting = false; });
+    }
+    if (sound.analyser && sound.samples && !audio.paused && prefs(owner).lips) {
+      sound.analyser.getFloatTimeDomainData(sound.samples);
+      let energy = 0;
+      for (const value of sound.samples) energy += value * value;
+      owner.lipLevel = Math.min(1, Math.sqrt(energy / sound.samples.length) * 4);
+    } else owner.lipLevel = 0;
+  }
+
+  function transport() {
+    const track = model?.track;
+    const timeline = input('timeline');
+    timeline.disabled = !track;
+    button('restart-motion').disabled = button('stop-motion').disabled = !track;
+    const duration = track?.duration ?? 0;
+    const time = track?.time ?? 0;
+    timeline.max = String(duration || 1);
+    timeline.valueAsNumber = time;
+    element('play-time').textContent = `${formatTime(time)} / ${formatTime(duration)}`;
+    const ended = Boolean(track && time >= duration);
+    const paused = Boolean(model?.paused);
+    const action = paused ? 'resume' : ended ? 'play' : 'pause';
+    const pauseButton = button('pause');
+    if (pauseButton.dataset.i18n !== action) {
+      pauseButton.dataset.i18n = action;
+      pauseButton.textContent = t(action);
+    }
+    button('pause').setAttribute('aria-pressed', String(paused));
+  }
+
+  function showTrack() {
+    const name = (model && names.get(model)) || msg('noMotionSelected');
+    localize(element('playing-name'), name);
+    localize(element('playing-name'), name, 'title');
+    transport();
+  }
+
+  function started(name: string | undefined, owner: PlayerModel) {
+    resetAudio(owner);
+    if (name) names.set(owner, name);
+    else names.delete(owner);
+    if (model === owner) showTrack();
+  }
+
+  function stopTrack() {
+    if (!model) return;
+    model.stopMotion();
+    started(undefined, model);
+    clearMotionSelection();
+  }
+
+  function setPause(value: boolean, owner = model) {
+    if (!owner) return;
+    owner.paused = value;
+    activateAudio(owner);
+    syncAudio(owner, true);
+    if (model === owner) transport();
+  }
+
+  function updateView() {
+    if (!model) return;
+    const zoom = Math.round(model.zoom * 100);
+    element('zoom-level').textContent = `${zoom}%`;
+    element('view-zoom-value').textContent = `${zoom}%`;
+    input('view-zoom').valueAsNumber = zoom;
+    input('rotation').valueAsNumber = model.rotation;
+    element('rotation-value').textContent = `${model.rotation}°`;
+    input('flip-x').checked = model.flipX;
+    input('flip-y').checked = model.flipY;
+    input('model-opacity').valueAsNumber = Math.round(model.opacity * 100);
+    element('model-opacity-value').textContent = `${input('model-opacity').value}%`;
+  }
+
+  function setBackground() {
+    const value = select('background').value;
+    input('background-color').hidden = value !== 'custom';
+    const color = value === 'custom' ? input('background-color').value : value;
+    stage.dataset.background = value === 'transparent' ? 'transparent' : color.startsWith('#') ? 'solid' : 'theme';
+    stage.style.setProperty('--chosen-background', color.startsWith('#') ? color : '');
+  }
+
+  function snapshot() {
+    if (!sceneSize()) return;
+    const image = document.createElement('canvas');
+    image.width = canvas.width;
+    image.height = canvas.height;
+    const context = image.getContext('2d');
+    if (!context) return;
+    paintScene();
+    if (stage.dataset.background !== 'transparent') {
+      context.fillStyle = getComputedStyle(stage).backgroundColor;
+      context.fillRect(0, 0, image.width, image.height);
+    }
+    context.drawImage(canvas, 0, 0);
+    const name = String(sceneSize() > 1 ? t('sceneFilename') : model?.spec.name || 'Live2D').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
+    image.toBlob(blob => {
+      if (!blob) { toast(msg('exportFailed')); return; }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${name || 'Live2D'}.png`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    });
+  }
+
+  function fieldsKind(): Kind { return select('model-kind').value === 'parts' ? 'parts' : 'parameters'; }
+  function edits(kind = fieldsKind()) { return kind === 'parts' ? model?.partEdits : model?.parameterEdits; }
+
+  function showFields() {
+    const list = element('model-settings');
+    const kind = fieldsKind();
+    const wanted = input('model-filter').value.trim().toLowerCase();
+    const assigned = edits(kind);
+    visible = [];
+    list.replaceChildren();
+    if (!model) return;
+    const groups = new Map<string, { name: string | undefined; rows: HTMLElement[] }>();
+    for (const field of model.getFields(kind)) {
+      const info = display[kind]?.get(field.id);
+      const groupName = display.groups?.get(info?.group ?? '')?.name || undefined;
+      if (wanted && !`${field.id} ${info?.name ?? ''} ${groupName ?? t('ungrouped')}`.toLowerCase().includes(wanted)) continue;
+      if (input('show-edited').checked && !assigned?.has(field.index)) continue;
+      const key = info?.group ?? '';
+      const group = groups.get(key) ?? { name: groupName, rows: [] };
+      groups.set(key, group);
+      group.rows.push(makeField(kind, field, info?.name || field.id));
+    }
+    for (const group of groups.values()) {
+      const details = document.createElement('details');
+      details.className = 'model-group';
+      details.open = Boolean(wanted) || groups.size <= 1 || list.children.length === 0;
+      const label = document.createElement('summary');
+      localize(label, () => t('fieldCount', { group: group.name ?? t('ungrouped'), count: group.rows.length }));
+      details.append(label, ...group.rows);
+      list.append(details);
+    }
+    if (!groups.size) {
+      const message = document.createElement('p');
+      localize(message, msg('noMatchingFields'));
+      list.append(message);
+    }
+    refreshFields();
+  }
+
+  function makeField(kind: Kind, field: Field, name: string) {
+    const row = document.createElement('div');
+    row.className = 'model-field';
+    const caption = document.createElement('span');
+    caption.className = 'field-caption';
+    caption.textContent = name;
+    caption.title = field.id;
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.setAttribute('aria-label', name);
+    const numeric = document.createElement('input');
+    numeric.type = 'number';
+    localize(numeric, msg('fieldValue', { name }), 'aria-label');
+    localize(numeric, msg('fieldDefault', { value: formatValue(field.defaultValue) }), 'title');
+    for (const control of [range, numeric]) {
+      control.min = String(field.min);
+      control.max = String(field.max);
+      control.step = 'any';
+      control.disabled = field.min >= field.max;
+    }
+    const reset = document.createElement('button');
+    reset.type = 'button';
+    reset.className = 'quiet';
+    localize(reset, msg('resetField'));
+    localize(reset, msg('resetFieldLabel', { name }), 'aria-label');
+    const update = (control: HTMLInputElement) => {
+      if (Number.isFinite(control.valueAsNumber)) {
+        edits(kind)?.set(field.index, clamp(control.valueAsNumber, field.min, field.max));
+      }
+      refreshFields();
+    };
+    range.oninput = () => update(range);
+    numeric.onchange = () => update(numeric);
+    reset.onclick = () => {
+      edits(kind)?.delete(field.index);
+      if (input('show-edited').checked) showFields();
+      else refreshFields();
+    };
+    visible.push({ field, range, number: numeric, reset });
+    row.append(caption, range, numeric, reset);
+    return row;
+  }
+
+  function refreshFields() {
+    if (!model) return;
+    const kind = fieldsKind();
+    const assigned = edits(kind);
+    button('reset-edits').disabled = !model.parameterEdits.size && !model.partEdits.size;
+    for (const { field, range, number, reset } of visible) {
+      if (range.closest('details:not([open])')) continue;
+      const value = assigned?.get(field.index) ?? model.getValue(kind, field.index);
+      range.valueAsNumber = value;
+      if (number !== document.activeElement) number.value = formatValue(value);
+      reset.disabled = !assigned?.has(field.index);
+    }
+  }
+
+  function bind(next: PlayerModel | null, info?: any) {
+    model = next;
+    display = {
+      parameters: labels(info?.Parameters),
+      parts: labels(info?.Parts),
+      groups: labels(info?.ParameterGroups)
+    };
+    showTrack();
+    if (!model) {
+      focusView(false);
+      if (document.fullscreenElement === stage) void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    input('loop').checked = model.loop;
+    select('play-speed').value = String(model.speed).replace(/^0\./, '.');
+    input('follow').checked = model.follow;
+    input('tap-enabled').checked = model.allowTap;
+    input('blink-enabled').checked = model.blink;
+    input('breath-enabled').checked = model.breath;
+    input('physics-enabled').checked = model.physics;
+    input('pose-enabled').checked = model.pose;
+    input('auto-idle').checked = prefs(model).idle;
+    input('mute-motion').checked = prefs(model).mute;
+    input('motion-volume').valueAsNumber = prefs(model).volume;
+    input('audio-lips').checked = prefs(model).lips;
+    input('follow').disabled = !model.hasFollow;
+    input('tap-enabled').disabled = !model.spec.hitAreas?.length ||
+      !model.spec.motions.some((group: any) => /^tap/i.test(group.name));
+    input('blink-enabled').disabled = !model.hasBlink;
+    input('breath-enabled').disabled = !model.hasBreath;
+    input('physics-enabled').disabled = !model.hasPhysics;
+    input('pose-enabled').disabled = !model.hasPose;
+    const hasIdle = model.spec.motions.some((group: any) => /^idle$/i.test(group.name));
+    input('auto-idle').disabled = !hasIdle;
+    element('physics-forces').hidden = !model.hasPhysics;
+    const sound = model.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.sound != null));
+    element('audio-controls').hidden = !sound;
+    element('lip-control').hidden = !model.lipIds.length;
+    input('model-filter').value = '';
+    input('show-edited').checked = false;
+    for (const axis of ['gravity', 'wind'] as const) for (const direction of ['x', 'y'] as const) {
+      input(`${axis}-${direction}`).valueAsNumber = model.getForce(axis, direction);
+    }
+    updateView();
+    if (!element('model-pane').hidden) showFields();
+  }
+
+  function setForces(reset = false) {
+    for (const axis of ['gravity', 'wind'] as const) for (const direction of ['x', 'y'] as const) {
+      const field = input(`${axis}-${direction}`);
+      const defaultValue = axis === 'gravity' && direction === 'y' ? -1 : 0;
+      const value = reset || !Number.isFinite(field.valueAsNumber) ? defaultValue : clamp(field.valueAsNumber, -3, 3);
+      field.valueAsNumber = value;
+      model?.setForce(axis, direction, value);
+    }
+  }
+
+  function resetView() {
+    if (!model) return;
+    model.reset();
+    model.rotation = 0;
+    model.flipX = model.flipY = false;
+    model.opacity = 1;
+    select('background').value = 'default';
+    setBackground();
+    updateView();
+  }
+
+  for (const tab of ['play', 'view', 'interaction', 'model']) {
+    button(`${tab}-tab`).onclick = () => {
+      for (const name of ['play', 'view', 'interaction', 'model']) {
+        element(`${name}-pane`).hidden = name !== tab;
+        button(`${name}-tab`).setAttribute('aria-pressed', String(name === tab));
+      }
+      if (tab === 'model') showFields();
+      if (tab === 'view') updateView();
+    };
+  }
+  button('pause').onclick = () => {
+    if (!model) return;
+    const track = model.track;
+    if (track && track.time >= track.duration) {
+      model.seek(0);
+      setPause(false);
+    } else setPause(!model.paused);
+  };
+  button('restart-motion').onclick = () => { model?.seek(0); setPause(false); };
+  button('stop-motion').onclick = stopTrack;
+  input('timeline').oninput = () => {
+    model?.seek(input('timeline').valueAsNumber);
+    setPause(true);
+  };
+  input('loop').onchange = () => model?.setLoop(input('loop').checked);
+  select('play-speed').onchange = () => {
+    if (!model) return;
+    model.speed = Number(select('play-speed').value);
+    applyAudio(model);
+  };
+  for (const name of ['mute-motion', 'motion-volume', 'audio-lips']) input(name).oninput = () => {
+    if (!model) return;
+    Object.assign(prefs(model), { mute: input('mute-motion').checked,
+      volume: input('motion-volume').valueAsNumber, lips: input('audio-lips').checked });
+    applyAudio(model);
+  };
+  input('auto-idle').onchange = () => {
+    if (!model) return;
+    prefs(model).idle = input('auto-idle').checked;
+    if (prefs(model).idle && !model.track) selectIdle();
+    else if (!prefs(model).idle && model.track?.idle) stopTrack();
+  };
+  input('follow').onchange = () => {
+    if (!model) return;
+    model.follow = input('follow').checked;
+    if (!model.follow) model.lookAt(0, 0);
+  };
+  input('tap-enabled').onchange = () => { if (model) model.allowTap = input('tap-enabled').checked; };
+  input('blink-enabled').onchange = () => { if (model) model.blink = input('blink-enabled').checked; };
+  input('breath-enabled').onchange = () => { if (model) model.breath = input('breath-enabled').checked; };
+  input('physics-enabled').onchange = () => { if (model) model.physics = input('physics-enabled').checked; };
+  input('pose-enabled').onchange = () => { if (model) model.pose = input('pose-enabled').checked; };
+  for (const name of ['gravity-x', 'gravity-y', 'wind-x', 'wind-y']) input(name).onchange = () => setForces();
+  button('reset-forces').onclick = () => setForces(true);
+  input('view-zoom').oninput = () => {
+    if (model) model.zoomAt(0, 0, input('view-zoom').valueAsNumber / (100 * model.zoom));
+    updateView();
+  };
+  input('rotation').oninput = () => { if (model) model.rotation = input('rotation').valueAsNumber; updateView(); };
+  input('flip-x').onchange = () => { if (model) model.flipX = input('flip-x').checked; };
+  input('flip-y').onchange = () => { if (model) model.flipY = input('flip-y').checked; };
+  input('model-opacity').oninput = () => {
+    if (model) model.opacity = input('model-opacity').valueAsNumber / 100;
+    updateView();
+  };
+  select('background').onchange = setBackground;
+  input('background-color').oninput = setBackground;
+  button('reset-view').onclick = resetView;
+  button('snapshot').onclick = snapshot;
+  function focusView(active: boolean) {
+    workspace.dataset.focusView = String(active);
+    button('exit-focus').hidden = !active && !document.fullscreenElement;
+    if (active) button('exit-focus').focus();
+  }
+  button('fullscreen').onclick = () => {
+    if (!document.fullscreenEnabled) focusView(true);
+    else void stage.requestFullscreen().catch(() => focusView(true));
+  };
+  button('exit-focus').onclick = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    else { focusView(false); button('fullscreen').focus(); }
+  };
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && workspace.dataset.focusView === 'true') focusView(false);
+  });
+  document.addEventListener('fullscreenchange', () => {
+    button('exit-focus').hidden = !document.fullscreenElement && workspace.dataset.focusView !== 'true';
+  });
+  document.addEventListener('visibilitychange', () => {
+    for (const owner of sounds.keys()) syncAudio(owner, true);
+  });
+  button('capture-scene').onclick = snapshot;
+  input('model-filter').oninput = showFields;
+  select('model-kind').onchange = showFields;
+  input('show-edited').onchange = showFields;
+  button('reset-edits').onclick = () => {
+    model?.parameterEdits.clear();
+    model?.partEdits.clear();
+    showFields();
+  };
+
+  return {
+    bind, started, setAudio, activateAudio, setPause, resetAudio,
+    idle: (owner: PlayerModel) => prefs(owner).idle,
+    tick(time: number) {
+      for (const owner of sounds.keys()) syncAudio(owner);
+      if (!model || time - lastRefresh < 100) return;
+      lastRefresh = time;
+      updateView();
+      if (!element('play-pane').hidden) transport();
+      if (!element('model-pane').hidden && !element('panel').hidden) refreshFields();
+    }
+  };
+}

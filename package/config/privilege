@@ -1,0 +1,5 @@
+{
+  "defaults": { "run-as": "package" },
+  "username": "appstore.live2d.player",
+  "groupname": "appstore.live2d.player"
+}

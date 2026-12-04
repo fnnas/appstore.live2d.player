@@ -7,7 +7,7 @@ export const trim = new TrimApp();
 const sidebarGroup = ['myFiles', 'otherShare', 'favorites'] as const;
 const channelName = (state: string) => `${appName}.authorization.${state}`;
 
-export async function pickFolder(directory: string | null): Promise<string | null> {
+export async function pickFolder(directory: string | null, title = t('pickerTitle')): Promise<string | null> {
   if (!trim.isStandaloneWeb) {
     if (directory) {
       const result = await trim.authorizeUserFile(directory);
@@ -15,7 +15,7 @@ export async function pickFolder(directory: string | null): Promise<string | nul
       return result.data === true || Array.isArray(result.data) && result.data.length ? directory : null;
     }
     const result = await trim.pickUserFile({
-      directory: true, title: t('pickerTitle'), sidebarGroup: [...sidebarGroup]
+      directory: true, title, sidebarGroup: [...sidebarGroup]
     });
     if (result && result.code !== 0) throw Error('picker');
     return result?.data?.[0] ?? null;

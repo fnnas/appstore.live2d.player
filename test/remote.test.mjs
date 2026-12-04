@@ -77,6 +77,7 @@ test('resolve and pin each allowed hop, with LAN access limited to the chosen or
 
 test('URL previews reuse the authenticated resource session and restrict the LAN switch to admins', async t => {
   const requests = [];
+  const geometry = Buffer.from('remote moc geometry '.repeat(4096));
   const remote = async (url, limit, { privateOrigin }) => {
     requests.push({ url, limit, privateOrigin });
     if (url.endsWith('/old')) return {
@@ -84,17 +85,17 @@ test('URL previews reuse the authenticated resource session and restrict the LAN
         Version: 3, FileReferences: { Moc: 'demo.moc3', Textures: ['texture.png?rev=2'] }
       }))
     };
-    return { url, data: Buffer.from('asset') };
+    return { url, data: url.endsWith('.moc3') ? geometry : Buffer.from('asset') };
   };
   const server = createPlayerServer({ remote });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
-  function get(route, admin, uid = 1000, body) {
+  function get(route, admin, uid = 1000, body, encoding = 'identity') {
     return fetch(base + route, {
       method: body ? 'POST' : 'GET',
-      headers: { 'x-trim-userid': String(uid), 'x-trim-isadmin': String(admin),
+      headers: { 'x-trim-userid': String(uid), 'x-trim-isadmin': String(admin), 'accept-encoding': encoding,
         ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined
     });
@@ -109,8 +110,13 @@ test('URL previews reuse the authenticated resource session and restrict the LAN
   assert.equal((await get(asset, true, 2000)).status, 404);
   assert.equal((await get(asset, false)).status, 403);
   assert.equal(await (await get(asset, true)).text(), 'asset');
+  const model = await get(`preview/${preview.id}/asset/0`, true, 1000, undefined, 'gzip');
+  assert.equal(model.headers.get('content-encoding'), 'gzip');
+  assert.equal(model.headers.get('vary'), 'Accept-Encoding');
+  assert.deepEqual(Buffer.from(await model.arrayBuffer()), geometry);
   assert.deepEqual(requests.map(({ url, privateOrigin }) => [url, privateOrigin]), [
     ['http://lan.test/old', 'http://lan.test'],
-    ['http://lan.test/model/texture.png?rev=2', 'http://lan.test']
+    ['http://lan.test/model/texture.png?rev=2', 'http://lan.test'],
+    ['http://lan.test/model/demo.moc3', 'http://lan.test']
   ]);
 });

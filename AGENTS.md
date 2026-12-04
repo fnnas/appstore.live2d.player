@@ -8,7 +8,7 @@
 
 ## Build and Development
 
-Use Node.js 22 or newer and Python 3 to build. fnOS runs the packaged backend with Bun 1.3.9 or newer.
+Use Node.js 22 or newer and Python 3 to build. The packaged backend probes Bun 1.3.9 or newer first, then tries App Center Node.js 22, 24, and 26 in order.
 
 - `npm ci` installs the locked dependencies.
 - `npm run build` verifies the Cubism SDK archive, bundles the browser code, and creates the FPK and SHA-256 file in `dist/`.

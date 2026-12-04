@@ -11,7 +11,14 @@ const root = path.resolve('.cache', sdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const mapped = file => path.join(root, file.slice(folder.length + 1));
 let granted = true;
+const savedModels = [];
 const files = {
+  async saveModel(destination, name, produce) {
+    let manifest;
+    await produce(async (asset, data) => { if (asset === null) manifest = JSON.parse(data); });
+    savedModels.push(manifest);
+    return `${destination}/${name}/${name}.model3.json`;
+  },
   async list(file) {
     return (await readdir(mapped(file), { withFileTypes: true })).filter(entry => entry.isDirectory() || entry.name.endsWith('.model3.json'))
       .map(entry => ({ name: entry.name, directory: entry.isDirectory() }));
@@ -34,7 +41,7 @@ const files = {
 // in separate folders in Live2D's SDK archive.
 const api = async (method, { path: locations }) => method === 'getUserAccessibleFolders' ?
   { paths: granted ? [folder, `${folder}/Mao`, `${folder}/Wanko`] : [] } :
-  locations.map(file => ({ path: file, readable: true }));
+  locations.map(file => ({ path: file, readable: true, writable: file === folder }));
 async function fixtureFolder(model) {
   const dir = path.join(root, model);
   await readdir(dir);
@@ -46,7 +53,15 @@ let delayIdle = true;
 const remote = async url => {
   const location = new URL(url);
   if (delayIdle && location.pathname === '/Wanko/motions/idle_01.motion3.json') await pendingIdle;
-  return { url, data: await readFile(path.join(root, decodeURIComponent(location.pathname))) };
+  let data = await readFile(path.join(root, decodeURIComponent(location.pathname)));
+  const hitboxes = location.searchParams.get('hitboxes');
+  if (hitboxes) {
+    const spec = JSON.parse(data);
+    if (hitboxes === 'none') delete spec.HitAreas;
+    else spec.HitAreas = [{ Name: 'Missing', Id: 'NoSuchDrawable' }];
+    data = Buffer.from(JSON.stringify(spec));
+  }
+  return { url, data };
 };
 const server = createPlayerServer({ api, files, remote, root: path.resolve('.cache/stage/public') });
 server.listen(0, '127.0.0.1');
@@ -144,7 +159,8 @@ async function verifyLocales() {
           if (data.methodName === 'bus.$on') reply();
           if (data.methodName === 'pickUserFile') {
             window.pickerTitle = data.args[0].title;
-            reply({ code: 0, data: [] });
+            window.pickerDirectory = data.args[0].directory;
+            reply({ code: 0, data: window.pickerPaths ?? [] });
           }
         });
       </script><iframe style="width:100%;height:96vh;border:0"></iframe>` }));
@@ -181,6 +197,27 @@ async function verifyLocales() {
     assert.match(await hosted.locator('#model-settings input[type=number]').first().getAttribute('title'), /^Default:/);
     await hosted.locator('#toggle-character').click();
     assert.equal(await hosted.locator('#scene-cast button').first().getAttribute('title'), 'Mao (hidden)');
+    assert.equal(await hosted.locator('#save-local').isVisible(), false);
+    for (const [variant, reason] of [
+      ['none', 'This model declares no hit areas.'],
+      ['unknown', 'The declared hit areas do not match any drawable in this model.']
+    ]) {
+      await hosted.locator('#open').click();
+      await hosted.locator('#url-tab').click();
+      await hosted.locator('#model-url').fill(`https://models.test/Mao/Mao.model3.json?hitboxes=${variant}`);
+      await hosted.locator('#submit-url').click();
+      await hosted.locator('#save-local').waitFor();
+      if (!(await hosted.locator('#panel').isVisible())) await hosted.locator('#controls').click();
+      await hosted.locator('#interaction-tab').click();
+      await hosted.getByText(reason, { exact: true }).waitFor();
+      assert.equal(await hosted.locator('#show-hitboxes').isDisabled(), true);
+    }
+    await localized.evaluate(destination => { window.pickerPaths = [destination]; }, folder);
+    await hosted.locator('#save-local').click();
+    await localized.waitForFunction(() => window.pickerTitle === 'Choose a folder for the model' && window.pickerDirectory);
+    await hosted.getByText(`Model saved to ${folder}/Mao/Mao.model3.json`, { exact: true }).waitFor();
+    assert.equal(savedModels.length, 1);
+    assert.equal(savedModels[0].HitAreas[0].Id, 'NoSuchDrawable');
     const plain = `${base}/open?${new URLSearchParams({ path: `${folder}/plain.json` })}`;
     await localized.locator('iframe').evaluate((frame, url) => { frame.src = url; }, plain);
     await hosted.getByText(/這不是可預覽的 Live2D/).waitFor();
@@ -276,6 +313,23 @@ try {
   assert.notDeepEqual(await screenshot(), beforePinch, 'pinch zoom updates the rendered scene');
   assert.equal(tapRequests.length, 0, 'pinch must not trigger a model hit area');
   await page.locator('#fit').click();
+  const hitboxes = page.locator('#hitbox-overlay');
+  await page.locator('#controls').click();
+  await page.locator('#interaction-tab').click();
+  const showHitboxes = page.getByRole('switch', { name: '显示点击判定框' });
+  assert.equal(await showHitboxes.isChecked(), false);
+  await showHitboxes.check();
+  await page.locator('#controls').click();
+  await hitboxes.waitFor();
+  await page.waitForFunction(() => {
+    const overlay = document.getElementById('hitbox-overlay');
+    const scene = document.getElementById('canvas');
+    if (overlay.width !== scene.width || overlay.height !== scene.height) return false;
+    const pixels = overlay.getContext('2d').getImageData(0, 0, overlay.width, overlay.height).data;
+    return pixels.some((alpha, index) => index % 4 === 3 && alpha > 150 && pixels[index - 1] > 170 &&
+      pixels[index - 2] > 160 && pixels[index - 3] < 140);
+  });
+  assert.equal(await hitboxes.evaluate(element => getComputedStyle(element).pointerEvents), 'none');
   for (const dy of [0, 50, -50, 100, -100, 150, -150]) {
     await page.mouse.click(center.x, center.y + dy);
     await page.waitForTimeout(60);
@@ -287,8 +341,10 @@ try {
   await page.getByRole('button', { name: `${folder}/Mao`, exact: true }).click();
   await page.getByRole('button', { name: 'Mao.model3.json', exact: true }).click();
   await waitForModel('Mao');
+  await hitboxes.waitFor({ state: 'hidden' });
   assert.equal(await page.locator('#model-name').textContent(), 'Mao');
   await page.locator('#controls').click();
+  await page.locator('#play-tab').click();
   await page.locator('#expression-tab').click();
   await page.getByRole('button', { name: 'exp_01', exact: true }).click();
   await page.locator('#expressions button[aria-pressed=true]').waitFor();
@@ -413,6 +469,19 @@ try {
   const secondActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao (2)', exact: true });
   assert.equal(await page.locator('#scene-cast button').count(), 2);
   await page.locator('#controls').click();
+  await page.locator('#interaction-tab').click();
+  await showHitboxes.check();
+  await hitboxes.waitFor();
+  await firstActor.click();
+  assert.equal(await showHitboxes.isChecked(), false);
+  await secondActor.click();
+  assert.equal(await showHitboxes.isChecked(), true);
+  await page.locator('#toggle-character').click();
+  await hitboxes.waitFor({ state: 'hidden' });
+  await page.locator('#toggle-character').click();
+  await hitboxes.waitFor();
+  await showHitboxes.uncheck();
+  await hitboxes.waitFor({ state: 'hidden' });
   await page.locator('#model-tab').click();
   await page.locator('#model-filter').fill('ParamAngleX');
   const secondAngle = page.getByRole('spinbutton', { name: '角度 X 数值', exact: true });

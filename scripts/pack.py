@@ -53,6 +53,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("staged", type=Path)
     parser.add_argument("--sign", action="store_true")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     staged = args.staged
     root = Path(__file__).resolve().parents[1]
@@ -102,8 +103,8 @@ def main():
             except (OSError, EOFError, tarfile.TarError, ValueError) as error:
                 parser.error(f"FPK signature verification failed: {error}")
 
-    output = root / "dist" / f"appstore.live2d.player.{version}.all.fpk"
-    output.parent.mkdir(exist_ok=True)
+    output = args.output or root / "dist" / f"appstore.live2d.player.{version}.all.fpk"
+    output.parent.mkdir(parents=True, exist_ok=True)
     result = archive(package)
     atomic_write(output, result, verify=verify)
     if verify is not None:

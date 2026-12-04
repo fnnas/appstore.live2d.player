@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -33,10 +33,12 @@ test('accepted Live2D manifests produce opaque resource identifiers', () => {
 });
 
 test('preview requires per-user directory authorization and ACL for each request', async t => {
+  const geometry = Buffer.from('moc geometry '.repeat(1024));
+  const png = Buffer.from('png fixture '.repeat(256));
   const data = new Map([
     [file, manifest({ Expressions: [{ Name: 'missing', File: 'missing.exp3.json' }] })],
-    [moc, Buffer.from('moc')],
-    [texture, Buffer.from('png')]
+    [moc, geometry],
+    [texture, png]
   ]);
   let grants = [`${folder}/`];
   const otherFolder = '/vol1/其他用户';
@@ -74,8 +76,9 @@ test('preview requires per-user directory authorization and ACL for each request
   await once(server, 'listening');
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
-  function request(route, file, uid = 1000) {
+  function request(route, file, uid = 1000, encoding) {
     const headers = uid === null ? {} : { 'x-trim-userid': String(uid) };
+    if (encoding !== undefined) headers['accept-encoding'] = encoding;
     return fetch(url + route, file ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ path: file }) } : { headers });
   }
@@ -109,9 +112,19 @@ test('preview requires per-user directory authorization and ACL for each request
   assert.equal(preview.warnings[0].name, 'missing.exp3.json');
   assert.deepEqual(preview.model.expressions, []);
   const asset = `preview/${preview.id}/asset/1`;
-  const response = await request(asset);
+  const response = await request(asset, undefined, 1000, 'gzip');
   assert.equal(response.headers.get('content-type'), 'image/png');
-  assert.equal(await response.text(), 'png');
+  assert.equal(response.headers.get('content-encoding'), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  for (const [header, compressed] of [
+    ['GZIP', true], ['*;q=0.5', true], ['gzip;q=0, *;q=1', false], ['identity;q=1, gzip;q=0.5', false]
+  ]) {
+    const download = await request(`preview/${preview.id}/asset/0`, undefined, 1000, header);
+    assert.equal(download.headers.get('content-encoding'), compressed ? 'gzip' : null);
+    assert.equal(download.headers.get('content-length'), compressed ? null : String(geometry.length));
+    assert.equal(download.headers.get('vary'), 'Accept-Encoding');
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), geometry);
+  }
   otherGrants = [otherFolder, folder];
   await rejects(request('preview', file, 2000), 403, 'user-denied');
   await rejects(request(asset, undefined, 2000), 404, 'not-found');
@@ -158,4 +171,96 @@ test('Linux file reads work through search-only parents and reject symlinks', { 
     await chmod(path.join(temp, 'vol1'), 0o700);
     await rm(temp, { recursive: true });
   }
+});
+
+test('saving a remote model checks the selected directory and creates a reopenable copy', {
+  skip: process.platform !== 'linux'
+}, async t => {
+  const temp = await mkdtemp(path.join(os.tmpdir(), 'live2d-save-'));
+  t.after(() => rm(temp, { recursive: true }));
+  const target = path.join(temp, 'vol1', '中文 模型');
+  await mkdir(target, { recursive: true });
+  await mkdir(path.join(temp, 'vol1', 'other'));
+  await symlink(path.join(temp, 'vol1', 'other'), path.join(target, 'link'));
+  await symlink(path.join(temp, 'vol1', 'other'), path.join(target, 'demo'));
+  const files = linuxFiles(temp);
+  let writable = true;
+  let granted = true;
+  let now = 0;
+  const api = async (method, { uid, path }) => method === 'getUserAccessibleFolders'
+    ? { paths: uid === 1000 && granted ? [folder] : [] }
+    : path.map(file => ({ path: file, readable: true, writable }));
+  const modelUrl = 'https://assets.example/demo.model3.json';
+  const textureUrl = 'https://cdn.example/sheet.png?v=1';
+  const data = {
+    Version: 3, HitAreas: [{ Name: 'Face', Id: 'HitArea' }],
+    Groups: [{ Name: 'EyeBlink', Target: 'Parameter', Ids: ['ParamEyeLOpen'] }],
+    FileReferences: {
+      Moc: '../pack/demo.moc3', Textures: [textureUrl, 'sheet.png?v=2'],
+      UserData: 'demo.userdata3.json', MotionSync: 'demo.motionsync3.json',
+      Expressions: [{ Name: 'Happy', File: 'happy.exp3.json' }],
+      Motions: { Idle: [{ File: 'stare.motion3.json', Sound: '/voice.ogg', FadeInTime: 0 }] }
+    }
+  };
+  let missing = false;
+  const requests = [];
+  const remote = async url => {
+    requests.push(url);
+    if (missing && url === textureUrl) throw new PlayerError('remote-fetch', 502);
+    return { url, data: Buffer.from(url === modelUrl ? JSON.stringify(data) : url) };
+  };
+  const server = createPlayerServer({ api, files, remote, now: () => now });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
+  const post = (route, body, uid = 1000, admin = true) => fetch(base + route, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-trim-userid': String(uid),
+      'x-trim-isadmin': String(admin) }, body: JSON.stringify(body)
+  });
+  const preview = await (await post('preview-url', { url: modelUrl, allowPrivate: true })).json();
+  const route = `preview/${preview.id}/save`;
+  const save = (destination = folder, uid, admin) => post(route, { path: destination }, uid, admin);
+  assert.equal((await save(folder, 2000)).status, 404);
+  assert.equal((await save(folder, 1000, false)).status, 403);
+  granted = false;
+  assert.equal((await (await save()).json()).error, 'grant-required');
+  granted = true;
+  writable = false;
+  assert.equal((await (await save()).json()).error, 'save-denied');
+  assert.deepEqual(requests, [modelUrl]);
+  writable = true;
+  assert.equal((await save(`${folder}/link`)).status, 404);
+  assert.deepEqual(await readdir(path.join(temp, 'vol1', 'other')), []);
+
+  missing = true;
+  assert.equal((await save()).status, 502);
+  assert.deepEqual((await readdir(target)).sort(), ['demo', 'link']);
+  missing = false;
+  const result = await save();
+  assert.equal(result.status, 200);
+  const saved = `${folder}/demo (2)/demo.model3.json`;
+  assert.deepEqual(await result.json(), { path: saved });
+  const savedData = await files.read(saved, 10_000);
+  const savedRefs = JSON.parse(savedData).FileReferences;
+  assert.equal(await files.read(path.posix.join(path.posix.dirname(saved), savedRefs.UserData), 1000).then(String),
+    'https://assets.example/demo.userdata3.json');
+  assert.equal(await files.read(path.posix.join(path.posix.dirname(saved), savedRefs.MotionSync), 1000).then(String),
+    'https://assets.example/demo.motionsync3.json');
+  const copied = parseModel(savedData, saved);
+  assert.deepEqual(copied.model.hitAreas, [{ name: 'Face', id: 'HitArea' }]);
+  assert.deepEqual(copied.model.eyes, ['ParamEyeLOpen']);
+  assert.equal(copied.model.motions[0].entries[0].fadeIn, 0);
+  assert.deepEqual(await Promise.all(copied.assets.map(asset => files.read(asset.file, 1000).then(String))), [
+    'https://assets.example/pack/demo.moc3', textureUrl, 'https://assets.example/sheet.png?v=2',
+    'https://assets.example/happy.exp3.json', 'https://assets.example/stare.motion3.json', 'https://assets.example/voice.ogg'
+  ]);
+  const reopened = await (await post('preview', { path: saved })).json();
+  assert.deepEqual(reopened.warnings, []);
+  assert.equal((await post(`preview/${reopened.id}/save`, { path: folder })).status, 404);
+  assert.equal((await (await save()).json()).path, `${folder}/demo (3)/demo.model3.json`);
+  data.HitAreas = [];
+  assert.equal((await (await save()).json()).error, 'file-changed');
+  now = 31 * 60_000;
+  assert.equal((await (await save()).json()).error, 'expired');
 });

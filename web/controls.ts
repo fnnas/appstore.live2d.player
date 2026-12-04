@@ -351,6 +351,8 @@ export function createControls({
       groups: labels(info?.ParameterGroups)
     };
     showTrack();
+    const hitboxReason = element('hitbox-reason');
+    hitboxReason.hidden = !model || model.hasHitboxes;
     if (!model) {
       focusView(false);
       if (document.fullscreenElement === stage) void document.exitFullscreen().catch(() => {});
@@ -360,6 +362,7 @@ export function createControls({
     select('play-speed').value = String(model.speed).replace(/^0\./, '.');
     input('follow').checked = model.follow;
     input('tap-enabled').checked = model.allowTap;
+    input('show-hitboxes').checked = model.showHitboxes;
     input('blink-enabled').checked = model.blink;
     input('breath-enabled').checked = model.breath;
     input('physics-enabled').checked = model.physics;
@@ -371,6 +374,9 @@ export function createControls({
     input('follow').disabled = !model.hasFollow;
     input('tap-enabled').disabled = !model.spec.hitAreas?.length ||
       !model.spec.motions.some((group: any) => /^tap/i.test(group.name));
+    input('show-hitboxes').disabled = !model.hasHitboxes;
+    localize(hitboxReason, model.hasHitboxes ? '' :
+      msg(model.spec.hitAreas?.length ? 'hitboxNoDrawables' : 'hitboxNoAreas'));
     input('blink-enabled').disabled = !model.hasBlink;
     input('breath-enabled').disabled = !model.hasBreath;
     input('physics-enabled').disabled = !model.hasPhysics;
@@ -459,6 +465,7 @@ export function createControls({
     if (!model.follow) model.lookAt(0, 0);
   };
   input('tap-enabled').onchange = () => { if (model) model.allowTap = input('tap-enabled').checked; };
+  input('show-hitboxes').onchange = () => { if (model) model.showHitboxes = input('show-hitboxes').checked; };
   input('blink-enabled').onchange = () => { if (model) model.blink = input('blink-enabled').checked; };
   input('breath-enabled').onchange = () => { if (model) model.breath = input('breath-enabled').checked; };
   input('physics-enabled').onchange = () => { if (model) model.physics = input('physics-enabled').checked; };

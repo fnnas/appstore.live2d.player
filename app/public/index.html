@@ -12,17 +12,23 @@
 <body>
   <main class="workspace">
     <header class="toolbar">
-      <div class="brand"><img src="/app/appstore-live2d-player/icon.png" alt="" width="25" height="25"><strong>Live2D Player</strong></div>
+      <div class="brand">
+        <img src="/app/appstore-live2d-player/icon.png" alt="" width="25" height="25">
+        <strong>Live2D Player</strong>
+        <!-- build revision -->
+      </div>
       <span id="model-name" class="model-name" hidden></span>
       <div class="toolbar-actions">
         <button id="open" type="button" data-i18n="openModel"></button>
         <button id="append-model" class="primary" type="button" hidden data-i18n="appendModel"></button>
+        <button id="save-local" type="button" hidden data-i18n="saveLocal"></button>
         <button id="controls" type="button" aria-expanded="false" aria-controls="panel" disabled data-i18n="controls"></button>
       </div>
     </header>
     <div class="content">
       <section id="stage" class="stage" data-i18n-aria-label="preview">
         <canvas id="canvas" tabindex="0" data-i18n-aria-label="canvasHelp"></canvas>
+        <canvas id="hitbox-overlay" aria-hidden="true" hidden></canvas>
         <div id="empty" class="empty">
           <div class="empty-mark"><img src="/app/appstore-live2d-player/icon.png" alt="" width="54" height="54"></div>
           <strong id="empty-title" data-i18n="openLive2d"></strong>
@@ -116,6 +122,10 @@
             <label><span data-i18n="idleMotion"></span><input id="auto-idle" type="checkbox" role="switch" checked></label>
             <label><span data-i18n="followGaze"></span><input id="follow" type="checkbox" role="switch" checked></label>
             <label><span data-i18n="tapMotion"></span><input id="tap-enabled" type="checkbox" role="switch" checked></label>
+            <div>
+              <label><span data-i18n="showHitboxes"></span><input id="show-hitboxes" type="checkbox" role="switch" aria-describedby="hitbox-reason"></label>
+              <p id="hitbox-reason" class="control-note" hidden></p>
+            </div>
             <label><span data-i18n="autoBlink"></span><input id="blink-enabled" type="checkbox" role="switch" checked></label>
             <label><span data-i18n="autoBreath"></span><input id="breath-enabled" type="checkbox" role="switch"></label>
             <label><span data-i18n="physics"></span><input id="physics-enabled" type="checkbox" role="switch" checked></label>

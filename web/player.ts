@@ -6,6 +6,7 @@ import type { MessageKey } from './messages';
 
 const ui = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = ui<HTMLCanvasElement>('canvas');
+const hitboxOverlay = ui<HTMLCanvasElement>('hitbox-overlay');
 const browser = ui<HTMLDialogElement>('browser');
 class RequestError extends Error {
   constructor(code: string, readonly detail?: string) { super(code); }
@@ -33,10 +34,11 @@ type Source = string | RemoteSource;
 type OpenMode = 'replace' | 'append';
 type OpenRequest = { source: Source; mode: OpenMode };
 type Actor = {
-  model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number;
+  model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number; remote: boolean;
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
 const cast: Actor[] = [];
+const savesInProgress = new WeakSet<Actor>();
 const modelLimit = 8;
 const scenePixelLimit = 96 * 1024 * 1024;
 let selected: Actor | null = null;
@@ -60,7 +62,7 @@ const panelControls = createControls({
 });
 
 function paintScene(delta: number) {
-  drawScene(cast.map(actor => actor.model), delta);
+  drawScene(cast.map(actor => actor.model), delta, hitboxOverlay);
 }
 
 function renderRoster() {
@@ -94,6 +96,7 @@ function selectActor(actor: Actor | null) {
   ui('model-name').hidden = !actor;
   ui('stage-tools').hidden = !actor;
   ui<HTMLButtonElement>('controls').disabled = !actor;
+  updateSaveButton();
   setPanel(panelOpen);
   renderRoster();
 }
@@ -183,6 +186,7 @@ function stop() {
   const gl = cast[0]?.model.gl;
   for (const actor of cast.splice(0)) releaseActor(actor);
   selectActor(null);
+  hitboxOverlay.hidden = true;
   if (gl && !gl.isContextLost()) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.clearColor(0, 0, 0, 0);
@@ -293,7 +297,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
     const actor: Actor = { model: next, session: id, lease: new AbortController(), display: displayInfo,
-      pixels, label, motionRequest: 0, expressionRequest: 0 };
+      pixels, label, remote, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
       first.panX = -canvas.clientWidth * .21;
@@ -519,6 +523,42 @@ async function grant(file: string | null, mode = importMode, direct = true) {
   }
 }
 
+function updateSaveButton() {
+  const button = ui<HTMLButtonElement>('save-local');
+  button.hidden = !selected?.remote;
+  button.disabled = !!selected && savesInProgress.has(selected);
+  localize(button, msg(button.disabled ? 'savingModel' : 'saveLocal'));
+}
+
+async function saveLocal() {
+  const actor = selected;
+  if (!actor?.remote || savesInProgress.has(actor)) return;
+  savesInProgress.add(actor);
+  updateSaveButton();
+  const { signal } = actor.lease;
+  try {
+    const folder = await pickFolder(null, t('saveFolderTitle'));
+    if (!folder) return;
+    // The system may publish a newly granted directory just after the picker closes.
+    for (const wait of [0, 180, 500, 1000]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      signal.throwIfAborted();
+      try {
+        const { path } = await api<{ path: string }>(`preview/${actor.session}/save`, folder, signal);
+        toast(msg('modelSaved', { path }));
+        return;
+      } catch (error) {
+        if (!(error instanceof RequestError) || error.message !== 'grant-required' || wait === 1000) throw error;
+      }
+    }
+  } catch (error) {
+    if (!signal.aborted) toast(explain(error, 'error.save-failed'));
+  } finally {
+    savesInProgress.delete(actor);
+    updateSaveButton();
+  }
+}
+
 type Point = { x: number; y: number };
 const pointers = new Map<number, Point>();
 let first: Point | null;
@@ -617,6 +657,7 @@ function browse(mode: OpenMode, source: 'nas' | 'url' = 'nas') {
 }
 ui('open').onclick = () => browse('replace');
 ui('append-model').onclick = () => browse('append');
+ui('save-local').onclick = () => void saveLocal();
 ui('send-back').onclick = () => arrange(-1);
 ui('bring-forward').onclick = () => arrange(1);
 ui('toggle-character').onclick = () => {

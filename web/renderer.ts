@@ -52,6 +52,8 @@ export class PlayerModel extends CubismUserModel {
   opacity = 1;
   visible = true;
   allowTap = true;
+  showHitboxes = false;
+  private hitboxDrawables: { index: number; name: string }[] = [];
   blink = true;
   breath = false;
   private breathPhase = 0;
@@ -86,6 +88,10 @@ export class PlayerModel extends CubismUserModel {
     if (!this.getModel()) throw new Error('moc-invalid');
     this.getModelMatrix().loadIdentity();
     this.getModel().update();
+    for (const area of this.spec.hitAreas) {
+      const index = this.getModel().getDrawableIndex(id(area.id));
+      if (index >= 0) this.hitboxDrawables.push({ index, name: (area.name || area.id).slice(0, 80) });
+    }
     this.partDefaults = Array.from({ length: this.getModel().getPartCount() },
       (_, index) => this.getModel().getPartOpacityByIndex(index));
     this.lipIds = this.spec.lips.map(id);
@@ -187,6 +193,7 @@ export class PlayerModel extends CubismUserModel {
   get hasBlink() { return Boolean(this._eyeBlink); }
   get hasBreath() { return Boolean(this.breathParameter); }
   get hasFollow() { return this.parameters.some(Boolean); }
+  get hasHitboxes() { return this.hitboxDrawables.length > 0; }
 
   setForce(axis: 'gravity' | 'wind', direction: 'x' | 'y', value: number) {
     const options = this._physics?.getOption();
@@ -282,7 +289,46 @@ export class PlayerModel extends CubismUserModel {
     }
   }
 
-  draw(delta: number, layered = false) {
+  private paintHitboxes(context: CanvasRenderingContext2D, matrix: CubismMatrix44, width: number, height: number) {
+    const transform = matrix.getArray();
+    const screen = (x: number, y: number) => ({
+      x: (1 + transform[0] * x + transform[4] * y + transform[12]) * width / 2,
+      y: (1 - transform[1] * x - transform[5] * y - transform[13]) * height / 2
+    });
+    const model = this.getModel();
+    context.font = '12px system-ui, sans-serif';
+    context.lineJoin = 'round';
+    for (const { index, name } of this.hitboxDrawables) {
+      const vertices = model.getDrawableVertices(index);
+      const count = model.getDrawableVertexCount(index);
+      let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
+      for (let i = 0; i < count * 2; i += 2) {
+        left = Math.min(left, vertices[i]);
+        right = Math.max(right, vertices[i]);
+        bottom = Math.min(bottom, vertices[i + 1]);
+        top = Math.max(top, vertices[i + 1]);
+      }
+      if (!(right > left && top > bottom)) continue;
+      // Cubism checks the drawable's vertex bounds in model space.
+      const corners = [screen(left, top), screen(right, top), screen(right, bottom), screen(left, bottom)];
+      context.beginPath();
+      context.moveTo(corners[0].x, corners[0].y);
+      for (const corner of corners.slice(1)) context.lineTo(corner.x, corner.y);
+      context.closePath();
+      const labelX = Math.min(...corners.map(corner => corner.x)) + 2;
+      const labelY = Math.min(...corners.map(corner => corner.y)) - 4;
+      context.strokeStyle = 'rgba(0, 0, 0, .8)';
+      context.lineWidth = 4;
+      context.stroke();
+      context.strokeText(name, labelX, labelY);
+      context.strokeStyle = context.fillStyle = '#49dcff';
+      context.lineWidth = 1.5;
+      context.stroke();
+      context.fillText(name, labelX, labelY);
+    }
+  }
+
+  draw(delta: number, layered = false, hitboxes?: CanvasRenderingContext2D) {
     const { gl, canvas, bounds } = this;
     this.resize();
     const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -361,6 +407,9 @@ export class PlayerModel extends CubismUserModel {
     renderer.setMvpMatrix(matrix);
     renderer.setModelColor(1, 1, 1, this.opacity * model.getModelOapcity());
     if (this.visible) renderer.drawModel(this.shaders);
+    if (hitboxes && this.showHitboxes && this.visible && this.opacity > 0) {
+      this.paintHitboxes(hitboxes, matrix, width, height);
+    }
     if (!layered) offscreen.endFrameProcess(gl);
   }
 
@@ -374,10 +423,21 @@ export class PlayerModel extends CubismUserModel {
   }
 }
 
-export function drawScene(models: PlayerModel[], delta: number) {
+export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCanvasElement) {
+  const showHitboxes = models.some(model => model.showHitboxes && model.visible && model.opacity > 0);
+  overlay.hidden = !showHitboxes;
   const first = models[0];
   if (!first) return;
   first.resize();
+  let hitboxes: CanvasRenderingContext2D | null = null;
+  if (showHitboxes) {
+    const { width, height, clientWidth, clientHeight } = first.canvas;
+    if (overlay.width !== width) overlay.width = width;
+    if (overlay.height !== height) overlay.height = height;
+    hitboxes = overlay.getContext('2d');
+    hitboxes?.setTransform(width / Math.max(1, clientWidth), 0, 0, height / Math.max(1, clientHeight), 0, 0);
+    hitboxes?.clearRect(0, 0, clientWidth, clientHeight);
+  }
   const gl = first.gl;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.clearColor(0, 0, 0, 0);
@@ -385,7 +445,7 @@ export function drawScene(models: PlayerModel[], delta: number) {
   const offscreen = CubismWebGLOffscreenManager.getInstance();
   offscreen.beginFrameProcess(gl);
   try {
-    for (const model of models) model.draw(delta, true);
+    for (const model of models) model.draw(delta, true, hitboxes ?? undefined);
   } finally {
     offscreen.endFrameProcess(gl);
   }

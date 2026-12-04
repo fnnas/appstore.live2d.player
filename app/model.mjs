@@ -11,12 +11,55 @@ const types = {
   physics: [/\.physics3\.json$/i, 4 * MiB, 'application/json'],
   pose: [/\.pose3\.json$/i, 2 * MiB, 'application/json'],
   displayInfo: [/\.cdi3\.json$/i, 2 * MiB, 'application/json'],
+  userData: [/\.userdata3\.json$/i, 2 * MiB, 'application/json'],
+  motionSync: [/\.motionsync3\.json$/i, 4 * MiB, 'application/json'],
   audio: [/\.(?:wav|mp3|ogg|m4a|aac|flac|opus)$/i, 16 * MiB, 'application/octet-stream']
 };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const range = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 60
   ? value : undefined;
+
+function safeName(name, fallback) {
+  return name.replace(/[^\p{L}\p{N}._ ()-]/gu, '_').slice(0, 50).replace(/^[. ]+|[. ]+$/g, '') || fallback;
+}
+
+function localCopy(json, refs, model, assets, extra) {
+  const names = assets.map(asset => {
+    const suffix = types[asset.type][0].exec(asset.name)[0];
+    const stem = asset.name.slice(0, -suffix.length);
+    return `${asset.id}-${safeName(stem, asset.type)}${suffix}`;
+  });
+  const assetPath = id => `assets/${names[id]}`;
+  const rewritten = {
+    Moc: assetPath(model.moc),
+    Textures: model.textures.map(assetPath)
+  };
+  for (const [field, id] of Object.entries({ Physics: model.physics, Pose: model.pose, DisplayInfo: model.displayInfo, ...extra })) {
+    if (id !== null) rewritten[field] = assetPath(id);
+  }
+  if (Array.isArray(refs.Expressions)) {
+    rewritten.Expressions = refs.Expressions.map((entry, index) => ({
+      ...entry, File: assetPath(model.expressions[index].asset)
+    }));
+  }
+  if (object(refs.Motions)) {
+    rewritten.Motions = Object.fromEntries(Object.entries(refs.Motions).map(([group, entries], groupIndex) => [
+      group, array(entries).map((entry, index) => {
+        const { asset, sound } = model.motions[groupIndex].entries[index];
+        const motion = { ...entry, File: assetPath(asset) };
+        if (sound === null) delete motion.Sound;
+        else motion.Sound = assetPath(sound);
+        return motion;
+      })
+    ]));
+  }
+  const name = safeName(model.name, 'Live2D');
+  return {
+    name, manifest: { ...json, FileReferences: rewritten },
+    assets: assets.map((asset, index) => ({ ...asset, output: names[index] }))
+  };
+}
 
 function resolveLocal(file, value, extension) {
   if (!extension.test(value) || /[\\:]/.test(value) || value.startsWith('/') || value.split('/').includes('..')) {
@@ -27,7 +70,7 @@ function resolveLocal(file, value, extension) {
   return inside(root, full) ? { file: full, name: path.posix.basename(full) } : null;
 }
 
-export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file) } = {}) {
+export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file), copy = false } = {}) {
   let json;
   try { json = JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, '')); }
   catch { throw new PlayerError('invalid-json'); }
@@ -85,6 +128,11 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const hitAreas = array(json.HitAreas).slice(0, 32)
     .filter(area => typeof area?.Name === 'string' && typeof area.Id === 'string')
     .map(({ Name, Id }) => ({ name: Name.slice(0, 120), id: Id.slice(0, 128) }));
-  return { assets, model: { name: filename.replace(/(?:\.model3)?\.json$/i, '') || 'Live2D',
-    moc, textures, physics, pose, displayInfo, expressions, motions, hitAreas, eyes: ids('EyeBlink'), lips: ids('LipSync') } };
+  const model = { name: filename.replace(/(?:\.model3)?\.json$/i, '') || 'Live2D',
+    moc, textures, physics, pose, displayInfo, expressions, motions, hitAreas, eyes: ids('EyeBlink'), lips: ids('LipSync') };
+  if (!copy) return { assets, model };
+  return { assets, model, copy: localCopy(json, refs, model, assets, {
+    UserData: optionalAsset(refs.UserData, 'userData'),
+    MotionSync: optionalAsset(refs.MotionSync, 'motionSync')
+  }) };
 }

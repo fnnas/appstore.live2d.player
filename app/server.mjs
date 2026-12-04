@@ -1,12 +1,15 @@
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { finished, pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { constants as zlib, createGzip } from 'node:zlib';
 import {
-  fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix, readablePaths, requireAcl
+  fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix, readablePaths, requireAcl,
+  requireWritableFolder
 } from './access.mjs';
 import { manifestLimit, parseModel } from './model.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
@@ -14,6 +17,7 @@ import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remo
 const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const duration = 30 * 60 * 1000;
 const maxModelBytes = 512 * 1024 * 1024;
+const digest = data => createHash('sha256').update(data).digest('hex');
 const staticFiles = new Map([
   ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
   ['/style.css', 'style.css'], ['/player.js', 'player.js'], ['/callback.js', 'callback.js'],
@@ -31,6 +35,31 @@ const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-sr
 function json(res, status, result) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(result));
+}
+
+function acceptsGzip(header = '') {
+  const weights = new Map();
+  for (const entry of header.toLowerCase().split(',')) {
+    const [encoding, weight] = entry.trim().split(/\s*;\s*/);
+    const quality = /^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.exec(weight);
+    weights.set(encoding, weight === undefined ? 1 : Number(quality?.[1] ?? 0));
+  }
+  const gzip = weights.get('gzip') ?? weights.get('*') ?? 0;
+  return gzip > 0 && gzip >= (weights.get('identity') ?? 0);
+}
+
+async function sendAsset(req, res, asset, size, openStream) {
+  const headers = { 'content-type': asset.mime };
+  const compressible = size >= 1024 && (asset.type === 'moc' || asset.mime === 'application/json');
+  if (compressible) headers.vary = 'Accept-Encoding';
+  const gzip = compressible && acceptsGzip(req.headers['accept-encoding']);
+  if (gzip) headers['content-encoding'] = 'gzip';
+  else headers['content-length'] = size;
+
+  res.writeHead(200, headers);
+  if (!size) res.end();
+  else if (gzip) await pipeline(openStream(), createGzip({ level: zlib.Z_BEST_SPEED }), res);
+  else await pipeline(openStream(), res);
 }
 
 async function input(req) {
@@ -52,6 +81,7 @@ export function createPlayerServer({
 } = {}) {
   const sessions = new Map();
   const busy = new Map();
+  const saving = new Set();
   let remoteTransfers = 0;
 
   function openSession(uid, file, resources, network = null) {
@@ -65,6 +95,16 @@ export function createPlayerServer({
     const id = randomUUID();
     sessions.set(id, { uid, file, resources, network, until: now() + duration });
     return id;
+  }
+
+  function ownSession(id, uid) {
+    const session = sessions.get(id);
+    if (!session || session.uid !== uid) throw new PlayerError('not-found', 404);
+    if (session.until <= now()) {
+      sessions.delete(id);
+      throw new PlayerError('expired', 410);
+    }
+    return session;
   }
 
   async function download(response, url, limit, privateOrigin, consume = result => result) {
@@ -95,8 +135,52 @@ export function createPlayerServer({
       resolve: resolveRemote, filename: remoteName(result.url)
     });
     const resources = new Map(assets.map(asset => [asset.id, asset]));
-    const network = { privateOrigin, sizes: new Map(), bytes: 0 };
+    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data), sizes: new Map(), bytes: 0 };
     return { id: openSession(uid, null, resources, network), model, warnings: [] };
+  }
+
+  async function saveRemote(uid, req, res, session, folder) {
+    const { manifestUrl, manifestHash, privateOrigin } = session.network;
+    if (privateOrigin && req.headers['x-trim-isadmin'] !== 'true') throw new PlayerError('remote-admin', 403);
+    if (saving.has(uid) || saving.size >= 4) throw new PlayerError('busy', 429);
+    saving.add(uid);
+    try {
+      await requireWritableFolder(api, uid, folder);
+      const { data } = await download(res, manifestUrl, manifestLimit, privateOrigin);
+      if (digest(data) !== manifestHash) throw new PlayerError('file-changed', 409);
+      const { copy } = parseModel(data, manifestUrl, {
+        resolve: resolveRemote, filename: remoteName(manifestUrl), copy: true
+      });
+      const manifest = Buffer.from(JSON.stringify(copy.manifest));
+      if (manifest.length > manifestLimit) throw new PlayerError('too-large', 413);
+      let bytes = 0;
+      const savedPath = await files.saveModel(folder, copy.name, async write => {
+        for (const asset of copy.assets) {
+          try {
+            await download(res, asset.file, asset.maximum, privateOrigin, async ({ data }) => {
+              bytes += data.length;
+              if (bytes > maxModelBytes) throw new PlayerError('too-large', 413);
+              await write(asset.output, data);
+            });
+          } catch (error) {
+            if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
+            throw error;
+          }
+        }
+        if (res.destroyed) throw new PlayerError('save-failed');
+        await write(null, manifest);
+      });
+      return { path: savedPath };
+    } catch (error) {
+      if (['EACCES', 'EPERM', 'EROFS'].includes(error?.code) ||
+          error instanceof PlayerError && error.code === 'app-denied') {
+        throw new PlayerError('save-denied', 403);
+      }
+      if (['ENOSPC', 'EDQUOT'].includes(error?.code)) throw new PlayerError('save-failed', 507);
+      throw error;
+    } finally {
+      saving.delete(uid);
+    }
   }
 
   async function remoteAsset(req, res, session, asset) {
@@ -111,11 +195,8 @@ export function createPlayerServer({
         sizes.set(asset.id, data.length);
         session.network.bytes = total;
         res.setTimeout(18000, () => res.destroy());
-        res.writeHead(200, { 'content-type': asset.mime, 'content-length': data.length });
-        const sent = finished(res, { cleanup: true });
-        res.end(data);
         // A slow client still holds the downloaded buffer in memory.
-        await sent;
+        await sendAsset(req, res, asset, data.length, () => Readable.from([data]));
       });
     } catch (error) {
       if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
@@ -244,6 +325,14 @@ export function createPlayerServer({
       }
       const assetRoute = /^\/api\/preview\/([a-f0-9-]{36})\/asset\/(0|[1-9][0-9]{0,2})$/.exec(route);
       const leaseRoute = /^\/api\/preview\/([a-f0-9-]{36})$/.exec(route);
+      const saveRoute = /^\/api\/preview\/([a-f0-9-]{36})\/save$/.exec(route);
+      if (req.method === 'POST' && saveRoute) {
+        const body = await input(req);
+        const session = ownSession(saveRoute[1], uid);
+        if (!session.network) throw new PlayerError('not-found', 404);
+        json(res, 200, await saveRemote(uid, req, res, session, nasPath(body?.path)));
+        return;
+      }
       if (req.method === 'DELETE' && leaseRoute) {
         if (req.headers['sec-fetch-site'] === 'cross-site') throw new PlayerError('bad-request');
         const session = sessions.get(leaseRoute[1]);
@@ -252,13 +341,9 @@ export function createPlayerServer({
         return;
       }
       if (req.method === 'GET' && assetRoute) {
-        const session = sessions.get(assetRoute[1]);
-        const asset = session?.resources.get(Number(assetRoute[2]));
-        if (!session || session.uid !== uid || !asset) throw new PlayerError('not-found', 404);
-        if (session.until <= now()) {
-          sessions.delete(assetRoute[1]);
-          throw new PlayerError('expired', 410);
-        }
+        const session = ownSession(assetRoute[1], uid);
+        const asset = session.resources.get(Number(assetRoute[2]));
+        if (!asset) throw new PlayerError('not-found', 404);
         if (session.network) {
           await remoteAsset(req, res, session, asset);
           return;
@@ -268,9 +353,9 @@ export function createPlayerServer({
         if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
         const { handle, size } = await files.stream(asset.file, asset.maximum);
         try {
-          res.writeHead(200, { 'content-type': asset.mime, 'content-length': size });
-          if (size) await pipeline(handle.createReadStream({ start: 0, end: size - 1, autoClose: false }), res);
-          else res.end();
+          await sendAsset(req, res, asset, size, () => handle.createReadStream({
+            start: 0, end: size - 1, autoClose: false
+          }));
         } finally {
           await handle.close();
         }

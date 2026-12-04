@@ -1,7 +1,7 @@
 import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open, opendir } from 'node:fs/promises';
+import { mkdir, open, opendir, rmdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 export const appName = 'appstore.live2d.player';
@@ -71,12 +71,16 @@ export async function grantedFolders(api, uid) {
   }))];
 }
 
-export async function readablePaths(api, uid, paths) {
+async function pathsByAccess(api, uid, paths, access) {
   if (!paths.length) return new Set();
   const requested = new Set(paths);
   const rows = await api('checkUserACL', { uid, path: [...requested] });
   if (!Array.isArray(rows)) throw new PlayerError('fnos-api', 503);
-  return new Set(rows.filter(row => row?.readable === true && requested.has(row.path)).map(row => row.path));
+  return new Set(rows.filter(row => row?.[access] === true && requested.has(row.path)).map(row => row.path));
+}
+
+export function readablePaths(api, uid, paths) {
+  return pathsByAccess(api, uid, paths, 'readable');
 }
 
 export async function permission(api, uid, ...targets) {
@@ -88,6 +92,13 @@ export async function permission(api, uid, ...targets) {
 
 export async function requireAcl(check, file) {
   if (!(await check([file])).has(file)) throw new PlayerError('user-denied', 403);
+}
+
+export async function requireWritableFolder(api, uid, folder) {
+  await permission(api, uid, folder);
+  if (!(await pathsByAccess(api, uid, [folder], 'writable')).has(folder)) {
+    throw new PlayerError('save-denied', 403);
+  }
 }
 
 function fileError(error) {
@@ -137,6 +148,50 @@ export function linuxFiles(volumeRoot = '/') {
   }
 
   return {
+    async saveModel(folder, name, produce) {
+      return at(folder, async location => {
+        const parent = await open(location, directoryFlags);
+        const parentPath = `/proc/self/fd/${parent.fd}`;
+        const files = [];
+        let target, directory, assets, assetsPath;
+        let complete = false;
+        try {
+          for (let attempt = 1; attempt <= 256; attempt++) {
+            const entry = attempt === 1 ? name : `${name} (${attempt})`;
+            try {
+              await mkdir(`${parentPath}/${entry}`);
+              target = entry;
+              break;
+            } catch (error) {
+              if (error.code !== 'EEXIST') throw error;
+            }
+          }
+          if (!target) throw new PlayerError('save-failed', 409);
+          directory = await open(`${parentPath}/${target}`, directoryFlags);
+          const directoryPath = `/proc/self/fd/${directory.fd}`;
+          await mkdir(`${directoryPath}/assets`);
+          assetsPath = `${directoryPath}/assets`;
+          assets = await open(assetsPath, directoryFlags);
+          const manifest = `${name}.model3.json`;
+          await produce(async (asset, data) => {
+            const output = asset === null ? `${directoryPath}/${manifest}` : `/proc/self/fd/${assets.fd}/${asset}`;
+            const file = await open(output, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW);
+            files.push(output);
+            try { await file.writeFile(data); }
+            finally { await file.close(); }
+          });
+          complete = true;
+          return path.posix.join(folder, target, manifest);
+        } finally {
+          if (!complete) {
+            for (const file of files) await unlink(file).catch(() => {});
+            if (assetsPath) await rmdir(assetsPath).catch(() => {});
+            if (target) await rmdir(`${parentPath}/${target}`).catch(() => {});
+          }
+          await Promise.all([assets?.close(), directory?.close(), parent.close()]);
+        }
+      });
+    },
     async read(file, maximum) {
       const { handle, size } = await fileHandle(file, maximum);
       try {

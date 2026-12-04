@@ -5,11 +5,15 @@ on:
   workflow_dispatch:
     inputs:
       sign_package:
-        description: Sign the FPK with the developer certificate
+        description: Build the fnOS-signed FPK
+        type: boolean
+        default: false
+      sign_fygo:
+        description: Build the Fygo OS-signed FPK with its own credentials
         type: boolean
         default: false
       make_release:
-        description: Create a GitHub prerelease with the signed FPK and its checksum
+        description: Create a GitHub prerelease with the unsigned FPK, signed FPKs and source maps
         type: boolean
         default: false
 
@@ -26,7 +30,8 @@ jobs:
     timeout-minutes: 15
     outputs:
       version: ${{ steps.package.outputs.version }}
-      filename: ${{ steps.package.outputs.filename }}
+      stem: ${{ steps.package.outputs.stem }}
+      source_maps: ${{ steps.package.outputs.source_maps }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,7 +67,8 @@ jobs:
 
           {
             printf 'version=%s\n' "$version"
-            printf 'filename=%s.%s.%s.fpk\n' "$appname" "$version" "$platform"
+            printf 'stem=%s.%s.%s\n' "$appname" "$version" "$platform"
+            printf 'source_maps=%s.%s.source-maps.zip\n' "$appname" "$version"
           } >> "$GITHUB_OUTPUT"
 
       - name: Read Cubism SDK version and checksum
@@ -86,54 +92,76 @@ jobs:
       - name: Run backend tests
         run: npm test
 
-      - name: Build FPK
-        run: npm run build
+      - name: Build unsigned FPK and source maps
+        env:
+          PACKAGE_STEM: ${{ steps.package.outputs.stem }}
+          MAP_ARCHIVE: ${{ steps.package.outputs.source_maps }}
+        run: |
+          npm run build -- --output "dist/$PACKAGE_STEM.unsigned.fpk"
+          cd dist
+          sha256sum --check --strict "$PACKAGE_STEM.unsigned.fpk.sha256"
+          sha256sum "$MAP_ARCHIVE" > "$MAP_ARCHIVE.sha256"
+
+      - name: Upload unsigned FPK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.stem }}.unsigned.fpk
+          path: |
+            dist/${{ steps.package.outputs.stem }}.unsigned.fpk
+            dist/${{ steps.package.outputs.stem }}.unsigned.fpk.sha256
+          if-no-files-found: error
+
+      - name: Upload source maps
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.source_maps }}
+          path: |
+            dist/${{ steps.package.outputs.source_maps }}
+            dist/${{ steps.package.outputs.source_maps }}.sha256
+          if-no-files-found: error
 
       - name: Install signing dependency
-        if: ${{ inputs.sign_package || inputs.make_release }}
+        if: ${{ inputs.sign_package || inputs.sign_fygo || inputs.make_release }}
         run: python -m pip install 'cryptography>=42'
 
       - name: Run FPK signing regression tests
-        if: ${{ inputs.sign_package || inputs.make_release }}
+        if: ${{ inputs.sign_package || inputs.sign_fygo || inputs.make_release }}
         run: python -B -m unittest discover -s test -p 'test_sign_fpk.py'
 
-      - name: Sign and verify FPK
+      - name: Sign and verify fnOS FPK
         if: ${{ inputs.sign_package || inputs.make_release }}
         env:
           LIVE2D_SIGNING_KEY_PEM: ${{ secrets.FPK_SIGNING_KEY }}
           LIVE2D_SIGNING_CERT_PEM: ${{ secrets.FPK_SIGNING_CERT }}
-        run: |
-          set +x
-          if [[ -z "$LIVE2D_SIGNING_KEY_PEM" || -z "$LIVE2D_SIGNING_CERT_PEM" ]]; then
-            echo '::error::Set both FPK_SIGNING_KEY and FPK_SIGNING_CERT to sign the package.'
-            exit 1
-          fi
-          umask 077
-          signing_dir=$(mktemp -d "$RUNNER_TEMP/fpk-signing.XXXXXX")
-          trap 'rm -f -- "$signing_dir/developer.key" "$signing_dir/developer.crt"; rmdir -- "$signing_dir"' EXIT
-          printf '%s\n' "$LIVE2D_SIGNING_KEY_PEM" > "$signing_dir/developer.key"
-          printf '%s\n' "$LIVE2D_SIGNING_CERT_PEM" > "$signing_dir/developer.crt"
-          unset LIVE2D_SIGNING_KEY_PEM LIVE2D_SIGNING_CERT_PEM
-          LIVE2D_SIGNING_KEY="$signing_dir/developer.key" \
-            LIVE2D_SIGNING_CERT="$signing_dir/developer.crt" \
-            python -B scripts/pack.py .cache/stage --sign
+          PACKAGE_STEM: ${{ steps.package.outputs.stem }}
+        run: bash scripts/ci-sign-fpk.sh fnOS "$PACKAGE_STEM.fnos.fpk"
 
-      - name: Verify FPK checksum
-        working-directory: dist
-        env:
-          PACKAGE_FILENAME: ${{ steps.package.outputs.filename }}
-        run: |
-          test -s "$PACKAGE_FILENAME"
-          sha256sum --check --strict "$PACKAGE_FILENAME.sha256"
-          cp -- "$PACKAGE_FILENAME.sha256" SHA256SUMS.txt
-
-      - name: Upload FPK and checksum
+      - name: Upload fnOS FPK
+        if: ${{ inputs.sign_package || inputs.make_release }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ steps.package.outputs.filename }}
+          name: ${{ steps.package.outputs.stem }}.fnos.fpk
           path: |
-            dist/${{ steps.package.outputs.filename }}
-            dist/SHA256SUMS.txt
+            dist/${{ steps.package.outputs.stem }}.fnos.fpk
+            dist/${{ steps.package.outputs.stem }}.fnos.fpk.sha256
+          if-no-files-found: error
+
+      - name: Sign and verify Fygo OS FPK
+        if: ${{ inputs.sign_fygo }}
+        env:
+          LIVE2D_SIGNING_KEY_PEM: ${{ secrets.FYGO_FPK_SIGNING_KEY }}
+          LIVE2D_SIGNING_CERT_PEM: ${{ secrets.FYGO_FPK_SIGNING_CERT }}
+          PACKAGE_STEM: ${{ steps.package.outputs.stem }}
+        run: bash scripts/ci-sign-fpk.sh FygoOS "$PACKAGE_STEM.fygo.fpk"
+
+      - name: Upload Fygo OS FPK
+        if: ${{ inputs.sign_fygo }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ${{ steps.package.outputs.stem }}.fygo.fpk
+          path: |
+            dist/${{ steps.package.outputs.stem }}.fygo.fpk
+            dist/${{ steps.package.outputs.stem }}.fygo.fpk.sha256
           if-no-files-found: error
 
   release:
@@ -210,10 +238,11 @@ jobs:
               }
             ' > "$RUNNER_TEMP/live2d-player-release-notes.md"
 
-      - name: Download FPK and checksum
+      - name: Download release artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: ${{ needs.package.outputs.filename }}
+          pattern: appstore.live2d.player.${{ needs.package.outputs.version }}.*
+          merge-multiple: true
           path: dist
 
       - name: Create GitHub prerelease
@@ -222,10 +251,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PACKAGE_VERSION: ${{ needs.package.outputs.version }}
-          PACKAGE_FILENAME: ${{ needs.package.outputs.filename }}
+          PACKAGE_STEM: ${{ needs.package.outputs.stem }}
+          MAP_ARCHIVE: ${{ needs.package.outputs.source_maps }}
+          SIGN_FYGO: ${{ inputs.sign_fygo }}
         run: |
+          files=("$PACKAGE_STEM.unsigned.fpk" "$PACKAGE_STEM.fnos.fpk" "$MAP_ARCHIVE")
+          if [[ "$SIGN_FYGO" == true ]]; then
+            files+=("$PACKAGE_STEM.fygo.fpk")
+          fi
+          manifest=()
+          for file in "${files[@]}"; do
+            test -s "$file"
+            sha256sum --check --strict "$file.sha256"
+            manifest+=("$file.sha256")
+          done
+          cat "${manifest[@]}" > SHA256SUMS.txt
           sha256sum --check --strict SHA256SUMS.txt
-          gh release create "$PACKAGE_VERSION" "$PACKAGE_FILENAME" SHA256SUMS.txt \
+          gh release create "$PACKAGE_VERSION" "${files[@]}" SHA256SUMS.txt \
             --target "$GITHUB_SHA" --prerelease \
             --title "Live2D Player $PACKAGE_VERSION" \
             --notes-file "$RUNNER_TEMP/live2d-player-release-notes.md"

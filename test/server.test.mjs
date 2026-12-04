@@ -33,10 +33,12 @@ test('accepted Live2D manifests produce opaque resource identifiers', () => {
 });
 
 test('preview requires per-user directory authorization and ACL for each request', async t => {
+  const geometry = Buffer.from('moc geometry '.repeat(1024));
+  const png = Buffer.from('png fixture '.repeat(256));
   const data = new Map([
     [file, manifest({ Expressions: [{ Name: 'missing', File: 'missing.exp3.json' }] })],
-    [moc, Buffer.from('moc')],
-    [texture, Buffer.from('png')]
+    [moc, geometry],
+    [texture, png]
   ]);
   let grants = [`${folder}/`];
   const otherFolder = '/vol1/其他用户';
@@ -74,8 +76,9 @@ test('preview requires per-user directory authorization and ACL for each request
   await once(server, 'listening');
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
-  function request(route, file, uid = 1000) {
+  function request(route, file, uid = 1000, encoding) {
     const headers = uid === null ? {} : { 'x-trim-userid': String(uid) };
+    if (encoding !== undefined) headers['accept-encoding'] = encoding;
     return fetch(url + route, file ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ path: file }) } : { headers });
   }
@@ -109,9 +112,19 @@ test('preview requires per-user directory authorization and ACL for each request
   assert.equal(preview.warnings[0].name, 'missing.exp3.json');
   assert.deepEqual(preview.model.expressions, []);
   const asset = `preview/${preview.id}/asset/1`;
-  const response = await request(asset);
+  const response = await request(asset, undefined, 1000, 'gzip');
   assert.equal(response.headers.get('content-type'), 'image/png');
-  assert.equal(await response.text(), 'png');
+  assert.equal(response.headers.get('content-encoding'), null);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  for (const [header, compressed] of [
+    ['GZIP', true], ['*;q=0.5', true], ['gzip;q=0, *;q=1', false], ['identity;q=1, gzip;q=0.5', false]
+  ]) {
+    const download = await request(`preview/${preview.id}/asset/0`, undefined, 1000, header);
+    assert.equal(download.headers.get('content-encoding'), compressed ? 'gzip' : null);
+    assert.equal(download.headers.get('content-length'), compressed ? null : String(geometry.length));
+    assert.equal(download.headers.get('vary'), 'Accept-Encoding');
+    assert.deepEqual(Buffer.from(await download.arrayBuffer()), geometry);
+  }
   otherGrants = [otherFolder, folder];
   await rejects(request('preview', file, 2000), 403, 'user-denied');
   await rejects(request(asset, undefined, 2000), 404, 'not-found');

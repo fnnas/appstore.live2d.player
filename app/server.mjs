@@ -3,8 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, lstat } from 'node:fs/promises';
 import path from 'node:path';
-import { finished, pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { constants as zlib, createGzip } from 'node:zlib';
 import {
   fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix, readablePaths, requireAcl
 } from './access.mjs';
@@ -31,6 +33,31 @@ const policy = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-sr
 function json(res, status, result) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(result));
+}
+
+function acceptsGzip(header = '') {
+  const weights = new Map();
+  for (const entry of header.toLowerCase().split(',')) {
+    const [encoding, weight] = entry.trim().split(/\s*;\s*/);
+    const quality = /^q=(0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/.exec(weight);
+    weights.set(encoding, weight === undefined ? 1 : Number(quality?.[1] ?? 0));
+  }
+  const gzip = weights.get('gzip') ?? weights.get('*') ?? 0;
+  return gzip > 0 && gzip >= (weights.get('identity') ?? 0);
+}
+
+async function sendAsset(req, res, asset, size, openStream) {
+  const headers = { 'content-type': asset.mime };
+  const compressible = size >= 1024 && (asset.type === 'moc' || asset.mime === 'application/json');
+  if (compressible) headers.vary = 'Accept-Encoding';
+  const gzip = compressible && acceptsGzip(req.headers['accept-encoding']);
+  if (gzip) headers['content-encoding'] = 'gzip';
+  else headers['content-length'] = size;
+
+  res.writeHead(200, headers);
+  if (!size) res.end();
+  else if (gzip) await pipeline(openStream(), createGzip({ level: zlib.Z_BEST_SPEED }), res);
+  else await pipeline(openStream(), res);
 }
 
 async function input(req) {
@@ -111,11 +138,8 @@ export function createPlayerServer({
         sizes.set(asset.id, data.length);
         session.network.bytes = total;
         res.setTimeout(18000, () => res.destroy());
-        res.writeHead(200, { 'content-type': asset.mime, 'content-length': data.length });
-        const sent = finished(res, { cleanup: true });
-        res.end(data);
         // A slow client still holds the downloaded buffer in memory.
-        await sent;
+        await sendAsset(req, res, asset, data.length, () => Readable.from([data]));
       });
     } catch (error) {
       if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
@@ -268,9 +292,9 @@ export function createPlayerServer({
         if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
         const { handle, size } = await files.stream(asset.file, asset.maximum);
         try {
-          res.writeHead(200, { 'content-type': asset.mime, 'content-length': size });
-          if (size) await pipeline(handle.createReadStream({ start: 0, end: size - 1, autoClose: false }), res);
-          else res.end();
+          await sendAsset(req, res, asset, size, () => handle.createReadStream({
+            start: 0, end: size - 1, autoClose: false
+          }));
         } finally {
           await handle.close();
         }

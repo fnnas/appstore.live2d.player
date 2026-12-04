@@ -6,10 +6,23 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
-const { values, positionals } = parseArgs({ options: { sign: { type: 'boolean' } }, allowPositionals: true });
-if (positionals.length > 1) throw Error('Usage: npm run build -- [--sign] [Cubism SDK archive]');
+const { values, positionals } = parseArgs({
+  options: { sign: { type: 'boolean' }, output: { type: 'string' } }, allowPositionals: true
+});
+if (positionals.length > 1) throw Error('Usage: npm run build -- [--sign] [--output FPK path] [Cubism SDK archive]');
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 process.chdir(root);
+function readBuildRevision() {
+  const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true });
+  const head = git('rev-parse', '--show-prefix', '--short=7', 'HEAD');
+  const match = /^\r?\n([a-f0-9]{7,64})\r?\n?$/.exec(head.stdout ?? '');
+  if (head.status !== 0 || !match) return '';
+  const status = git('status', '--porcelain=v1', '--untracked-files=normal');
+  if (status.status !== 0) return '';
+  return `${match[1]}${status.stdout.trim() ? '+' : ''}`;
+}
+
+const revision = readBuildRevision();
 const cache = path.join(root, '.cache');
 await mkdir(cache, { recursive: true });
 if (await realpath(cache) !== cache) throw Error('Build cache must be inside the checkout');
@@ -46,6 +59,12 @@ if (priorStage) {
 }
 await cp('app', output, { recursive: true });
 const publicDir = path.join(output, 'public');
+if (revision) {
+  const indexFile = path.join(publicDir, 'index.html');
+  const html = await readFile(indexFile, 'utf8');
+  const badge = `<code class="build-revision">${revision}</code>`;
+  await writeFile(indexFile, html.replace('<!-- build revision -->', badge));
+}
 const vendor = path.join(publicDir, 'vendor');
 await mkdir(vendor, { recursive: true });
 await cp(path.join(sdk, 'Core', 'live2dcubismcore.min.js'), path.join(vendor, 'live2dcubismcore.min.js'));
@@ -60,12 +79,37 @@ for (const candidate of ['LICENSE', 'LICENSE.md', 'LICENSE.txt']) {
   try { await cp(path.join(trimRoot, candidate), path.join(licenses, 'trim-web-app-LICENSE')); break; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
-await build({
+const { outputFiles } = await build({
   entryPoints: ['web/player.ts', 'web/callback.ts'],
   outdir: publicDir,
   bundle: true,
   format: 'esm',
   target: ['chrome100', 'safari16.4'],
+  sourcemap: 'external',
+  sourcesContent: false,
+  write: false,
   alias: { '@cubism': path.join(sdk, 'Framework', 'src') }
 });
-run(python, ['-B', 'scripts/pack.py', output, ...(values.sign ? ['--sign'] : [])]);
+const mapDir = path.join(cache, 'source-maps');
+await mkdir(mapDir, { recursive: true });
+const maps = [];
+for (const file of outputFiles) {
+  if (file.path.endsWith('.map')) {
+    const map = JSON.parse(file.text);
+    map.sources = map.sources.map(source => path.relative(root, path.resolve(publicDir, source)).split(path.sep).join('/'));
+    const target = path.join(mapDir, path.basename(file.path));
+    await writeFile(target, JSON.stringify(map));
+    maps.push(target);
+  } else {
+    await writeFile(file.path, file.contents);
+  }
+}
+const packArgs = ['-B', 'scripts/pack.py', output];
+if (values.sign) packArgs.push('--sign');
+if (values.output) packArgs.push('--output', values.output);
+run(python, packArgs);
+
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+const sourceMaps = path.join(root, 'dist', `appstore.live2d.player.${version}.source-maps.zip`);
+await mkdir(path.dirname(sourceMaps), { recursive: true });
+run(python, ['-m', 'zipfile', '-c', sourceMaps, ...maps]);

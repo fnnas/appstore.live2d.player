@@ -93,6 +93,8 @@
 
 访问范围限于所填地址的协议、主机和端口。
 
+浏览器支持 gzip 时，播放器会压缩较大的 `.moc3` 和 JSON 模型资源。PNG 纹理和音频按原文件传输。
+
 ## 摆场景和截图
 
 1. 打开第一个角色，点击「追加模型」加入其他角色。
@@ -139,6 +141,8 @@ npm run build
 
 调试构建在 `dist/` 生成未签名的 `.fpk` 和对应的 `.fpk.sha256`。
 
+同次构建还会生成 `.source-maps.zip`，包含播放器与授权回调的 source map。映射可配合对应版本的源码定位浏览器错误。
+
 构建脚本会下载并校验 Cubism 5 SDK for Web R5，再生成 `app.tgz` 和 FPK。
 
 已有相同的 SDK ZIP 时，可以将路径传给构建命令。
@@ -158,7 +162,7 @@ npm run build -- /path/to/CubismSdkForWeb-5-r.5.zip
 python -m pip install 'cryptography>=42'
 LIVE2D_SIGNING_KEY=/path/to/developer.key \
 LIVE2D_SIGNING_CERT=/path/to/developer.crt \
-npm run build -- --sign
+npm run build -- --sign --output dist/live2d-player.fnos.fpk
 ```
 
 Windows PowerShell 可通过 `$env:LIVE2D_SIGNING_KEY` 和 `$env:LIVE2D_SIGNING_CERT` 设置文件路径。
@@ -238,14 +242,16 @@ try {
 
 ### 配置签名凭据
 
-打开仓库的 **Settings → Secrets and variables → Actions → New repository secret**，填入下面两个值。
+打开仓库的 **Settings → Secrets and variables → Actions → New repository secret**，为要构建的平台添加签名凭据。
 
 保留 PEM 的首尾行和换行。
 
-| Secret | 内容 |
-| --- | --- |
-| `FPK_SIGNING_KEY` | 生成 CSR 时使用的 RSA 私钥 PEM |
-| `FPK_SIGNING_CERT` | 签发的证书 PEM，开发者证书在前，CA 证书链可附在后面 |
+| 平台 | RSA 私钥 PEM | 开发者证书 PEM |
+| --- | --- | --- |
+| fnOS | `FPK_SIGNING_KEY` | `FPK_SIGNING_CERT` |
+| Fygo OS | `FYGO_FPK_SIGNING_KEY` | `FYGO_FPK_SIGNING_CERT` |
+
+证书文件中开发者证书在前，CA 证书链可附在后面。
 
 只有签名步骤会读取私钥。签名步骤将 PEM 写入 Runner 的专用临时目录，结束时清理。
 
@@ -259,15 +265,19 @@ try {
 
 选择已审查的 `dev` 或发布分支。
 
-- 勾选 `sign_package` 生成签名构建产物。
-- 勾选 `make_release` 在签名和验签通过后创建 GitHub 预发布。发布标签采用 `package/manifest` 中的版本号。
+- 每次构建都会上传未签名包和 source map ZIP。
+- 勾选 `sign_package` 生成并上传 fnOS 签名包。
+- 配好国际版凭据后，勾选 `sign_fygo` 生成并上传 Fygo OS 签名包。
+- 勾选 `make_release` 会构建 fnOS 签名包，在所选签名包验签通过后创建 GitHub 预发布。发布标签采用 `package/manifest` 中的版本号。
 
-下载项以 `appstore.live2d.player.<版本>.all.fpk` 命名，包含以下文件。
+Actions 为每个 FPK 和 source map ZIP 分别提供下载项，名称与文件名一致。
 
-- `appstore.live2d.player.<版本>.all.fpk`
-- `SHA256SUMS.txt`
+- `appstore.live2d.player.<版本>.all.unsigned.fpk`
+- `appstore.live2d.player.<版本>.all.fnos.fpk`
+- `appstore.live2d.player.<版本>.all.fygo.fpk`（按需构建）
+- `appstore.live2d.player.<版本>.source-maps.zip`
 
-GitHub 预发布也使用这两个附件名称。
+GitHub 预发布上传本次构建的上述文件及一份汇总的 `SHA256SUMS.txt`。
 
 ## 素材与许可
 

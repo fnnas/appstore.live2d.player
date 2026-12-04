@@ -67,6 +67,15 @@ button:disabled { opacity: .55; cursor: default; }
 }
 .brand { display: flex; flex: 0 0 auto; align-items: center; gap: 6px; }
 .brand strong { font-weight: 650; }
+.build-revision {
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--field);
+  color: var(--muted);
+  font: 500 11px/1.25 ui-monospace, Consolas, monospace;
+  white-space: nowrap;
+}
 .model-name {
   min-width: 0;
   padding-inline-start: 12px;

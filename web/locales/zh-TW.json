@@ -1,4 +1,6 @@
 {
+  "textureAtlas": "紋理圖集與 UV",
+  "alphaChannel": "透明通道",
   "compareModels": "A/B 對照",
   "compareSync": "同步視角與播放",
   "loadDiagnostics": "載入診斷",

@@ -1,4 +1,6 @@
 {
+  "textureAtlas": "テクスチャの圖集と UV",
+  "alphaChannel": "透明チャンネル",
   "compareModels": "A/B 比較",
   "compareSync": "視點と再生の同期",
   "loadDiagnostics": "讀込みの診斷",

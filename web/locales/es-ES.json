@@ -1,4 +1,6 @@
 {
+  "textureAtlas": "Atlas de texturas y UV",
+  "alphaChannel": "Canal alfa",
   "compareModels": "Comparación A/B",
   "compareSync": "Vincular vista y reproducción",
   "loadDiagnostics": "Diagnóstico de carga",

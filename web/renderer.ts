@@ -381,6 +381,14 @@ export class PlayerModel extends CubismUserModel {
     }] : []).sort((left, right) => right.order - left.order);
   }
 
+  getTextureMeshes() {
+    if (this.selectedPart === null) return [];
+    const model = this.getModel();
+    return this.drawableParts.flatMap((part, index) => part === this.selectedPart ? [{
+      texture: model.getDrawableTextureIndex(index), uv: model.getDrawableVertexUvs(index), edges: this.edges(index)
+    }] : []);
+  }
+
   setForce(axis: 'gravity' | 'wind', direction: 'x' | 'y', value: number) {
     const options = this._physics?.getOption();
     if (options) options[axis][direction] = value;

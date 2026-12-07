@@ -308,6 +308,17 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog::backdrop { background: var(--backdrop); }
+#atlas { width: min(960px, 95vw); }
+#atlas-handle { cursor: grab; touch-action: none; user-select: none; }
+#atlas[data-moving] #atlas-handle { cursor: grabbing; }
+#atlas-zoom-level { min-width: 3em; text-align: center; font-variant-numeric: tabular-nums; }
+#atlas-viewport {
+  height: min(60vh, 610px); overflow: auto; margin: 0 12px 12px;
+  background: repeating-conic-gradient(var(--dot) 0 25%, var(--workspace) 0 50%) center / 20px 20px;
+}
+#atlas-canvas { display: block; position: sticky; top: 0; left: 0; cursor: default; }
+#atlas-viewport[data-pannable] #atlas-canvas { cursor: grab; }
+#atlas-viewport[data-panning] #atlas-canvas { cursor: grabbing; }
 .browser-head, dialog footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; }
 .browser-head strong { font-size: 16px; font-weight: 650; }
 .close { font-size: 20px; line-height: 1; padding: 4px 8px; }

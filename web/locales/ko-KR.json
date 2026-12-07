@@ -1,4 +1,6 @@
 {
+  "textureAtlas": "질감 圖集과 UV",
+  "alphaChannel": "透明 通路",
   "compareModels": "A/B 對照",
   "compareSync": "視點과 再生 同期",
   "loadDiagnostics": "불러오기 診斷",

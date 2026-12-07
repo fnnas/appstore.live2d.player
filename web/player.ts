@@ -2,6 +2,7 @@ import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
+import { createAtlas } from './atlas';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -10,6 +11,7 @@ const canvas = ui<HTMLCanvasElement>('canvas');
 const hitboxOverlay = ui<HTMLCanvasElement>('hitbox-overlay');
 const comparisonCanvas = ui<HTMLCanvasElement>('comparison-canvas');
 const browser = ui<HTMLDialogElement>('browser');
+const atlas = createAtlas();
 class RequestError extends Error {
   constructor(code: string, readonly detail?: string) { super(code); }
 }
@@ -917,6 +919,13 @@ ui('append-model').onclick = () => browse('append');
 ui('compare-models').onclick = () => {
   setComparison(!comparing());
   renderRoster();
+};
+ui('open-atlas').onclick = () => {
+  const actor = selected;
+  if (!actor) return;
+  atlas.open(actor.model.spec.textures, actor.model.getTextureMeshes(),
+    (id, signal) => loadAsset(actor.session, id, AbortSignal.any([signal, actor.lease.signal]),
+      actor.inspection, response => response.blob()), explain);
 };
 const motionFile = ui<HTMLInputElement>('motion-file');
 ui('open-motion-file').onclick = () => motionFile.click();

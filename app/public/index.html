@@ -183,6 +183,7 @@
               <label><span data-i18n="showPartBoxes"></span><input id="show-part-boxes" type="checkbox" role="switch"></label>
             </div>
             <small data-i18n="overrideHelp"></small>
+            <button id="open-atlas" type="button" data-i18n="textureAtlas"></button>
           </div>
           <div id="model-scroll">
             <div id="model-inspection" class="control-section" hidden>
@@ -215,6 +216,20 @@
       </div>
     </section>
   </main>
+  <dialog id="atlas" aria-labelledby="atlas-title">
+    <div id="atlas-handle" class="browser-head"><strong id="atlas-title" data-i18n="textureAtlas"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
+    <div class="control-section control-row">
+      <label><span data-i18n="resourceTexture"></span><select id="atlas-texture"></select></label>
+      <label><input id="atlas-alpha" type="checkbox"><span data-i18n="alphaChannel"></span></label>
+      <button id="atlas-fit" type="button" aria-pressed="true" data-i18n="fit"></button>
+      <button id="atlas-native" type="button" aria-pressed="false">1:1</button>
+      <button id="atlas-zoom-out" type="button" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
+      <output id="atlas-zoom-level" data-i18n-aria-label="zoomLevel"></output>
+      <button id="atlas-zoom-in" type="button" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
+      <output id="atlas-status" role="status"></output>
+    </div>
+    <div id="atlas-viewport"><div id="atlas-space"><canvas id="atlas-canvas" data-i18n-aria-label="textureAtlas"></canvas></div></div>
+  </dialog>
   <dialog id="browser" aria-labelledby="browser-title">
     <div class="browser-head"><strong id="browser-title" data-i18n="openModel"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
     <nav class="source-tabs" data-i18n-aria-label="modelSource">

@@ -485,6 +485,60 @@ try {
   assert.equal(await partButton.getAttribute('aria-pressed'), 'false');
   await partButton.click();
   assert.equal(await partButton.getAttribute('aria-pressed'), 'true');
+  await page.locator('#open-atlas').click();
+  await page.locator('#atlas-status').filter({ hasText: /\d+ × \d+ px/ }).waitFor();
+  assert.ok(await page.locator('#atlas-canvas').isVisible());
+  const rgba = () => page.locator('#atlas-canvas').evaluate(canvas => {
+    const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+    let transparent = 0, outlines = 0;
+    for (let offset = 0; offset < data.length; offset += 4) {
+      if (data[offset + 3] === 0) transparent++;
+      if (data[offset] === 104 && data[offset + 1] === 237 && data[offset + 2] === 255) outlines++;
+    }
+    return { transparent, outlines };
+  });
+  const atlasColor = await rgba();
+  assert.ok(atlasColor.transparent > 0 && atlasColor.outlines > 0);
+  await page.locator('#atlas-alpha').check();
+  assert.equal((await rgba()).transparent, 0);
+  await page.locator('#atlas-native').click();
+  assert.equal(await page.locator('#atlas-native').getAttribute('aria-pressed'), 'true');
+  const atlasDialog = page.locator('#atlas');
+  const atlasHandle = page.locator('#atlas-handle');
+  const location = await atlasDialog.boundingBox(), handleBounds = await atlasHandle.boundingBox();
+  await page.mouse.move(handleBounds.x + 40, handleBounds.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(handleBounds.x + 32, handleBounds.y - 8, { steps: 3 });
+  await page.mouse.up();
+  assert.ok((await atlasDialog.boundingBox()).y < location.y, 'dragging the atlas header moves the dialog');
+  await page.locator('#atlas-zoom-in').click();
+  assert.equal(await page.locator('#atlas-zoom-level').textContent(), '125%');
+  const viewport = page.locator('#atlas-viewport');
+  const panBounds = await viewport.boundingBox();
+  const scroll = await viewport.evaluate(element => element.scrollLeft);
+  await page.mouse.move(panBounds.x + 90, panBounds.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(panBounds.x + 60, panBounds.y + 80, { steps: 3 });
+  await page.mouse.up();
+  assert.ok(await viewport.evaluate(element => element.scrollLeft) > scroll, 'dragging the enlarged texture pans its viewport');
+  await page.locator('#atlas-zoom-out').click();
+  assert.equal(await page.locator('#atlas-zoom-level').textContent(), '100%');
+  await page.keyboard.press('Control+Equal');
+  assert.equal(await page.locator('#atlas-zoom-level').textContent(), '120%');
+  await page.keyboard.press('Control+Minus');
+  assert.equal(await page.locator('#atlas-zoom-level').textContent(), '100%');
+  await viewport.hover();
+  await page.keyboard.down('Control');
+  try {
+    await page.mouse.wheel(0, -120);
+    await page.locator('#atlas-zoom-level').getByText('120%', { exact: true }).waitFor();
+  } finally {
+    await page.keyboard.up('Control');
+  }
+  await page.keyboard.press('0');
+  assert.equal(await page.locator('#atlas-fit').getAttribute('aria-pressed'), 'true');
+  await page.locator('#atlas form button').click();
+  await page.locator('#atlas').waitFor({ state: 'hidden' });
   await page.locator('#pointer-pan').click();
   assert.equal(await page.locator('#pointer-pan').getAttribute('aria-pressed'), 'true');
   await interactiveCanvas.hover({ position: targetPart });

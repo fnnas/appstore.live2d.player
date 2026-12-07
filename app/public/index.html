@@ -65,6 +65,7 @@
           <button id="view-tab" type="button" aria-controls="view-pane" aria-pressed="false" data-i18n="view"></button>
           <button id="interaction-tab" type="button" aria-controls="interaction-pane" aria-pressed="false" data-i18n="interaction"></button>
           <button id="model-tab" type="button" aria-controls="model-pane" aria-pressed="false" data-i18n="model"></button>
+          <button id="inspect-tab" type="button" aria-controls="inspect-pane" aria-pressed="false" data-i18n="inspectResources"></button>
         </div>
         <section id="play-pane" class="control-pane" aria-labelledby="play-tab">
           <div class="control-section transport">
@@ -162,6 +163,10 @@
             <small data-i18n="overrideHelp"></small>
           </div>
           <div id="model-settings" class="items"></div>
+        </section>
+        <section id="inspect-pane" class="control-pane" aria-labelledby="inspect-tab" hidden>
+          <div id="inspect-hitboxes" class="control-section"></div>
+          <div id="inspect-assets" class="items"></div>
         </section>
       </aside>
     </div>

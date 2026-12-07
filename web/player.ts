@@ -1,6 +1,7 @@
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
+import { inspectResources } from './inspection';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -35,6 +36,7 @@ type OpenMode = 'replace' | 'append';
 type OpenRequest = { source: Source; mode: OpenMode };
 type Actor = {
   model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number; remote: boolean;
+  inspection: ReturnType<typeof inspectResources>;
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
 const cast: Actor[] = [];
@@ -86,12 +88,25 @@ function renderRoster() {
 }
 
 function selectActor(actor: Actor | null) {
+  if (selected) selected.inspection.fragment.append(...ui('inspect-assets').childNodes);
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
   renderer = actor?.model ?? null;
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
   if (actor) {
+    ui('inspect-assets').replaceChildren(actor.inspection.fragment);
+    actor.inspection.refresh();
+    const hitboxStatus = ui('inspect-hitboxes');
+    localize(hitboxStatus, '');
+    const validIds = actor.model.validHitboxIds;
+    const areas = actor.model.spec.hitAreas as { id: string; name: string }[];
+    if (!areas.length) localize(hitboxStatus, msg('hitboxNoAreas'));
+    for (const area of areas) {
+      const row = document.createElement('p');
+      localize(row, () => `${area.name || area.id} · ${area.id} · ${t(validIds.has(area.id) ? 'resourceReady' : 'hitboxNoDrawables')}`);
+      hitboxStatus.append(row);
+    }
     drawControls(actor);
     ui('model-name').textContent = actor.label;
   }
@@ -225,8 +240,20 @@ async function resource(id: string, asset: number, signal: AbortSignal) {
   }
   return response;
 }
-const buffer = async (id: string, asset: number, signal: AbortSignal) =>
-  (await resource(id, asset, signal)).arrayBuffer();
+async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
+  inspect: Actor['inspection'], read: (response: Response) => Promise<T>) {
+  inspect.update(asset, 'resourceLoading');
+  try {
+    const data = await read(await resource(id, asset, signal));
+    inspect.update(asset, 'resourceLoaded');
+    return data;
+  } catch (error) {
+    if (!signal.aborted) inspect.update(asset, undefined, error instanceof RequestError ? error.message : 'internal');
+    throw error;
+  }
+}
+const buffer = (id: string, asset: number, signal: AbortSignal, inspect: Actor['inspection']) =>
+  loadAsset(id, asset, signal, inspect, response => response.arrayBuffer());
 
 async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
   desired = { source: file, mode };
@@ -256,7 +283,8 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
             !['grant-required', 'app-denied'].includes(error.message) || wait === 1500) throw error;
       }
     }
-    const { id, model, warnings } = preview;
+    const { id, model, warnings, assets } = preview;
+    const inspection = inspectResources(assets ?? [], code => explain(new RequestError(code)));
     newSession = id;
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
     if (!gl || gl.isContextLost()) throw Error('webgl');
@@ -264,7 +292,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     let pixels = 0;
     async function loadTextures() {
       for (const asset of model.textures as number[]) {
-        const blob = await (await resource(id, asset, signal)).blob();
+        const blob = await loadAsset(id, asset, signal, inspection, response => response.blob());
         const header = new DataView(await blob.slice(0, 24).arrayBuffer());
         if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) {
           throw Error('texture-invalid');
@@ -287,11 +315,11 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
         bitmaps.push(bitmap);
       }
     }
-    const [moc] = await Promise.all([buffer(id, model.moc, signal), loadTextures()]);
+    const [moc] = await Promise.all([buffer(id, model.moc, signal, inspection), loadTextures()]);
     const optionalWarnings: MessageKey[] = [];
     async function optional(asset: number | null, key: MessageKey) {
       if (asset == null) return;
-      try { return await buffer(id, asset, signal); }
+      try { return await buffer(id, asset, signal, inspection); }
       catch { optionalWarnings.push(key); }
     }
     const [physics, pose, metadata] = await Promise.all([
@@ -300,17 +328,21 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     let displayInfo;
     if (metadata) {
       try { displayInfo = JSON.parse(new TextDecoder().decode(metadata)); }
-      catch { optionalWarnings.push('parameterNames'); }
+      catch {
+        optionalWarnings.push('parameterNames');
+        inspection.update(model.displayInfo, undefined, 'invalid-json');
+      }
     }
     signal.throwIfAborted();
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
     const bad = next.load(moc, bitmaps, physics, pose);
     next.setPartNames(displayInfo?.Parts);
+    for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
     const wasEmpty = !cast.length;
     if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
     const actor: Actor = { model: next, session: id, lease: new AbortController(), display: displayInfo,
-      pixels, label, remote, motionRequest: 0, expressionRequest: 0 };
+      pixels, label, remote, inspection, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
       first.panX = -canvas.clientWidth * .21;
@@ -389,7 +421,7 @@ async function playMotion(entry: any, actor = selected, idle = false) {
   const stamp = ++actor.motionRequest;
   panelControls.activateAudio(model);
   try {
-    const data = await buffer(session, entry.asset, signal);
+    const data = await buffer(session, entry.asset, signal, actor.inspection);
     if (stamp !== actor.motionRequest || signal.aborted || (idle && !panelControls.idle(model))) return;
     model.motion(data, entry, idle);
     actor.motion = idle ? undefined : entry;
@@ -397,10 +429,13 @@ async function playMotion(entry: any, actor = selected, idle = false) {
     if (!idle) panelControls.setPause(false, model);
     if (selected === actor) highlightEntry('motions', actor.motion);
     if (entry.sound != null) {
-      const sound = await (await resource(session, entry.sound, signal)).blob();
+      const sound = await loadAsset(session, entry.sound, signal, actor.inspection, response => response.blob());
       if (stamp === actor.motionRequest && !signal.aborted) panelControls.setAudio(sound, model);
     }
-  } catch (error) { if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error)); }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'motion-invalid') actor.inspection.update(entry.asset, undefined, 'motion-invalid');
+    if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error));
+  }
 }
 function playIdle(actor = selected) {
   if (!actor || !panelControls.idle(actor.model)) return;
@@ -413,12 +448,15 @@ async function setExpression(entry?: any) {
   const stamp = ++actor.expressionRequest;
   const { signal } = actor.lease;
   try {
-    const data = entry ? await buffer(actor.session, entry.asset, signal) : undefined;
+    const data = entry ? await buffer(actor.session, entry.asset, signal, actor.inspection) : undefined;
     if (stamp !== actor.expressionRequest || signal.aborted) return;
     actor.model.expression(data);
     actor.expression = entry;
     if (selected === actor) highlightEntry('expressions', entry);
-  } catch (error) { if (stamp === actor.expressionRequest && !signal.aborted) toast(explain(error)); }
+  } catch (error) {
+    if (entry && !(error instanceof RequestError) && !signal.aborted) actor.inspection.update(entry.asset, undefined, 'invalid-json');
+    if (stamp === actor.expressionRequest && !signal.aborted) toast(explain(error));
+  }
 }
 function highlightEntry(scope: string, entry?: { asset: number }) {
   const match = entry && [...ui(scope).querySelectorAll('button')].find(item => item.dataset.asset === String(entry.asset));

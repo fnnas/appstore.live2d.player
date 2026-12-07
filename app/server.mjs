@@ -19,6 +19,7 @@ const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const duration = 30 * 60 * 1000;
 const maxModelBytes = 512 * 1024 * 1024;
 const manifestKey = 'manifest';
+const describe = ({ id, type, name, required }) => ({ id, type, name, required });
 const digest = data => createHash('sha256').update(data).digest('hex');
 const staticFiles = new Map([
   ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
@@ -171,7 +172,7 @@ export function createPlayerServer({
       await network.cache.close();
       throw new PlayerError('remote-fetch', 502);
     }
-    return { id: openSession(uid, null, resources, network), model, warnings: [] };
+    return { id: openSession(uid, null, resources, network), model, warnings: [], assets: assets.map(describe) };
   }
 
   // Both playback and saving use the original bytes for each resource in this session.
@@ -288,6 +289,7 @@ export function createPlayerServer({
     const { assets, model } = parseModel(await files.read(file, manifestLimit), file);
     const resources = new Map();
     const warnings = [];
+    const inventory = [];
     let total = 0;
     for (let offset = 0; offset < assets.length; offset += 16) {
       const group = assets.slice(offset, offset + 16);
@@ -305,10 +307,12 @@ export function createPlayerServer({
         if (result instanceof PlayerError) {
           if (asset.required) throw new PlayerError(result.code, result.status, asset.name);
           warnings.push({ name: asset.name, code: result.code });
+          inventory.push({ ...describe(asset), error: result.code });
         } else {
           total += result;
           if (total > maxModelBytes) throw new PlayerError('too-large', 413);
           resources.set(asset.id, asset);
+          inventory.push({ ...describe(asset), bytes: result });
         }
       }
     }
@@ -321,7 +325,7 @@ export function createPlayerServer({
     if (!exists(model.physics)) model.physics = null;
     if (!exists(model.pose)) model.pose = null;
     if (!exists(model.displayInfo)) model.displayInfo = null;
-    return { id: openSession(uid, file, resources), model, warnings };
+    return { id: openSession(uid, file, resources), model, warnings, assets: inventory };
   }
 
   const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {

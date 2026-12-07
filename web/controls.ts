@@ -450,14 +450,14 @@ export function createControls({
   }
 
   function setTab(tab: string) {
-    for (const name of ['play', 'view', 'interaction', 'model']) {
+    for (const name of ['play', 'view', 'interaction', 'model', 'inspect']) {
       element(`${name}-pane`).hidden = name !== tab;
       button(`${name}-tab`).setAttribute('aria-pressed', String(name === tab));
     }
     if (tab === 'model') showFields();
     if (tab === 'view') updateView();
   }
-  for (const tab of ['play', 'view', 'interaction', 'model']) button(`${tab}-tab`).onclick = () => setTab(tab);
+  for (const tab of ['play', 'view', 'interaction', 'model', 'inspect']) button(`${tab}-tab`).onclick = () => setTab(tab);
   button('pause').onclick = () => {
     if (!model) return;
     const track = model.track;

@@ -1,4 +1,12 @@
 {
+  "inspectResources": "資源 檢査",
+  "resourceGeometry": "模型 格子",
+  "resourceTexture": "질감",
+  "resourceAudio": "音聲",
+  "resourcePending": "아직 要請하지 않음",
+  "resourceLoading": "불러오는 中…",
+  "resourceLoaded": "불러옴",
+  "resourceReady": "使用 可能",
   "openModel": "模型 열기",
   "appendModel": "模型 追加",
   "controls": "操縱板",

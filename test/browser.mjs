@@ -209,6 +209,10 @@ async function verifyLocales() {
     await hosted.getByRole('button', { name: 'Mao', exact: true }).waitFor();
     assert.equal(await hosted.locator('#controls').textContent(), 'Controls');
     await hosted.locator('#controls').click();
+    await hosted.locator('#inspect-tab').click();
+    assert.equal(await hosted.locator('#inspect-tab').evaluate(button => getComputedStyle(button).whiteSpace), 'nowrap');
+    assert.equal(await hosted.locator('[data-asset-status="0"]').textContent(), 'Loaded');
+    assert.ok((await hosted.locator('[data-asset-status]').allTextContents()).includes('Not requested'));
     await hosted.getByRole('button', { name: 'Model', exact: true }).click();
     await hosted.getByRole('searchbox', { name: 'Search model parameters or parts' }).fill('xyz');
     await hosted.getByText('No matching fields.').waitFor();
@@ -245,7 +249,7 @@ async function verifyLocales() {
       await hosted.locator('#save-local').waitFor();
       if (!(await hosted.locator('#panel').isVisible())) await hosted.locator('#controls').click();
       await hosted.locator('#interaction-tab').click();
-      await hosted.getByText(reason, { exact: true }).waitFor();
+      await hosted.locator('#hitbox-reason').getByText(reason, { exact: true }).waitFor();
       assert.equal(await hosted.locator('#show-hitboxes').isDisabled(), true);
     }
     await localized.evaluate(destination => { window.pickerPaths = [destination]; }, folder);

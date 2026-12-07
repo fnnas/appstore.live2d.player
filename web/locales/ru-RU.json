@@ -1,4 +1,12 @@
 {
+  "inspectResources": "Ресурсы",
+  "resourceGeometry": "Геометрия",
+  "resourceTexture": "Текстура",
+  "resourceAudio": "Аудио",
+  "resourcePending": "Не запрошено",
+  "resourceLoading": "Загрузка…",
+  "resourceLoaded": "Загружено",
+  "resourceReady": "Доступно",
   "openModel": "Открыть модель",
   "appendModel": "Добавить модель",
   "controls": "Управление",

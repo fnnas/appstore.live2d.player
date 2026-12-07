@@ -1,4 +1,12 @@
 {
+  "inspectResources": "素材の檢査",
+  "resourceGeometry": "模型の網目",
+  "resourceTexture": "テクスチャ",
+  "resourceAudio": "音聲",
+  "resourcePending": "未要求",
+  "resourceLoading": "讀込み中…",
+  "resourceLoaded": "讀込み濟み",
+  "resourceReady": "利用可能",
   "openModel": "模型を開く",
   "appendModel": "模型を加へる",
   "controls": "操作盤",

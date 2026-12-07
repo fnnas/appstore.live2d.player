@@ -191,8 +191,8 @@ canvas.dragging { cursor: grabbing; }
   background: var(--surface);
   border-inline-start: 1px solid var(--border);
 }
-.control-tabs { flex: 0 0 auto; justify-content: space-between; gap: 2px !important; }
-.control-tabs button { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.control-tabs { flex: 0 0 auto; gap: 2px !important; overflow-x: auto; }
+.control-tabs button { flex: 1 0 auto; white-space: nowrap; }
 .control-pane { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .control-pane .items { overflow: visible; }
 .control-section { display: grid; gap: 10px; padding: 12px; border-bottom: 1px solid var(--border); }
@@ -233,6 +233,8 @@ canvas.dragging { cursor: grabbing; }
 .field-caption { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-field button.field-caption { width: 100%; min-width: 0; text-align: start; padding: 3px 6px; }
 .model-field input { width: 100%; min-width: 0; }
+.inspect-row { display: grid; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.inspect-row small { color: var(--muted); }
 .model-field button.quiet { width: auto; text-align: center; padding-inline: 5px; margin: 0; }
 .stage { background-color: var(--chosen-background, var(--workspace)); }
 .stage[data-background='solid'] { background-image: none; }

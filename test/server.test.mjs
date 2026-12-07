@@ -110,6 +110,9 @@ test('preview requires per-user directory authorization and ACL for each request
   assert.equal(result.status, 200);
   const preview = await result.json();
   assert.equal(preview.warnings[0].name, 'missing.exp3.json');
+  assert.equal(preview.assets.find(asset => asset.name === 'missing.exp3.json').error, 'missing-file');
+  assert.equal(preview.assets.find(asset => asset.type === 'texture').bytes, png.length);
+  assert.ok(preview.assets.every(asset => !Object.hasOwn(asset, 'file')));
   assert.deepEqual(preview.model.expressions, []);
   const asset = `preview/${preview.id}/asset/1`;
   const response = await request(asset, undefined, 1000, 'gzip');

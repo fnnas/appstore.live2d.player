@@ -1,4 +1,12 @@
 {
+  "inspectResources": "資源檢查",
+  "resourceGeometry": "模型網格",
+  "resourceTexture": "紋理",
+  "resourceAudio": "音訊",
+  "resourcePending": "尚未請求",
+  "resourceLoading": "載入中…",
+  "resourceLoaded": "已載入",
+  "resourceReady": "可用",
   "openModel": "開啟模型",
   "appendModel": "加入模型",
   "controls": "控制面板",

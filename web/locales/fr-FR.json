@@ -1,4 +1,12 @@
 {
+  "inspectResources": "Ressources",
+  "resourceGeometry": "Géométrie",
+  "resourceTexture": "Texture",
+  "resourceAudio": "Audio",
+  "resourcePending": "Non demandé",
+  "resourceLoading": "Chargement…",
+  "resourceLoaded": "Chargé",
+  "resourceReady": "Disponible",
   "openModel": "Ouvrir un modèle",
   "appendModel": "Ajouter un modèle",
   "controls": "Commandes",

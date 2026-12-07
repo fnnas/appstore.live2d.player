@@ -258,6 +258,10 @@ export class PlayerModel extends CubismUserModel {
   get hasBreath() { return Boolean(this.breathParameter); }
   get hasFollow() { return this.parameters.some(Boolean); }
   get hasHitboxes() { return this.hitboxDrawables.length > 0; }
+  get validHitboxIds() {
+    return new Set<string>(this.spec.hitAreas.filter((area: { id: string }) =>
+      this.getModel().getDrawableIndex(id(area.id)) >= 0).map((area: { id: string }) => area.id));
+  }
   get hasPartBoxes() { return this.drawableParts.some(part => part >= 0); }
 
   setPartNames(metadata: unknown) {

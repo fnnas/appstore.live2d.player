@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "Ladediagnose",
+  "manifestTime": "Manifest- und Zugriffsprüfung",
+  "assetRequestTime": "Anfrage und Empfang",
+  "textureDecodeTime": "Texturdekodierung",
+  "textureUploadTime": "Textur-Upload übergeben",
+  "firstFrameTime": "Erstes Bild gezeichnet",
+  "frameSummary": "Mittleres Bildintervall {time} ms · {slow} über 50 ms",
   "motionSync": "MotionSync",
   "soloPart": "Nur dieses Teil anzeigen",
   "viewPartDetails": "Details anzeigen",

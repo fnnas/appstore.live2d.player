@@ -1,7 +1,7 @@
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
-import { inspectResources } from './inspection';
+import { inspectResources, measurePreview } from './inspection';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -37,6 +37,7 @@ type OpenRequest = { source: Source; mode: OpenMode };
 type Actor = {
   model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number; remote: boolean;
   inspection: ReturnType<typeof inspectResources>;
+  diagnostics: ReturnType<typeof measurePreview>;
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
 const cast: Actor[] = [];
@@ -47,6 +48,7 @@ let selected: Actor | null = null;
 let desired: OpenRequest | null = null;
 let importMode: OpenMode = 'replace';
 let frame = 0, previous = 0, toastTimer = 0;
+let lastDiagnostics = -Infinity;
 let loadFolder: AbortController | null = null;
 let panelOpen = false;
 let graphicsLost = false;
@@ -97,6 +99,7 @@ function selectActor(actor: Actor | null) {
   if (actor) {
     ui('inspect-assets').replaceChildren(actor.inspection.fragment);
     actor.inspection.refresh();
+    showDiagnostics(actor);
     const hitboxStatus = ui('inspect-hitboxes');
     localize(hitboxStatus, '');
     const validIds = actor.model.validHitboxIds;
@@ -223,6 +226,15 @@ function animate(time: number) {
   if (!renderer) return;
   try {
     paintScene(previous ? Math.min((time - previous) / 1000, .05) : 1 / 60);
+    if (!document.hidden) {
+      for (const actor of cast) {
+        if (actor.model.visible) actor.diagnostics.frame(performance.now(), previous ? time - previous : 0, actor.model.shadersReady);
+      }
+      if (selected && time - lastDiagnostics >= 500 && !ui('inspect-pane').hidden) {
+        showDiagnostics(selected);
+        lastDiagnostics = time;
+      }
+    }
     panelControls.tick(time);
     previous = time;
     frame = requestAnimationFrame(animate);
@@ -231,6 +243,17 @@ function animate(time: number) {
     stop();
     status('renderStopped', msg('renderFailed'), true, true);
   }
+}
+function showDiagnostics(actor: Actor) {
+  const stats = actor.diagnostics;
+  const labels: [MessageKey, number | undefined][] = [
+    ['manifestTime', stats.manifest], ['textureDecodeTime', stats.decode], ['textureUploadTime', stats.upload],
+    ['firstFrameTime', stats.firstFrame]
+  ];
+  localize(ui('load-metrics'), () => labels.map(([key, milliseconds]) =>
+    `${t(key)} ${milliseconds === undefined ? '…' : `${Math.round(milliseconds)} ms`}`).join(' · '));
+  const { average, slow } = stats.frames();
+  localize(ui('frame-metrics'), msg('frameSummary', { time: average.toFixed(1), slow: String(slow) }));
 }
 async function resource(id: string, asset: number, signal: AbortSignal) {
   const response = await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
@@ -243,8 +266,11 @@ async function resource(id: string, asset: number, signal: AbortSignal) {
 async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
   inspect: Actor['inspection'], read: (response: Response) => Promise<T>) {
   inspect.update(asset, 'resourceLoading');
+  const start = performance.now();
   try {
     const data = await read(await resource(id, asset, signal));
+    const bytes = data instanceof Blob ? data.size : data instanceof ArrayBuffer ? data.byteLength : undefined;
+    inspect.record(asset, { bytes, request: performance.now() - start });
     inspect.update(asset, 'resourceLoaded');
     return data;
   } catch (error) {
@@ -256,6 +282,7 @@ const buffer = (id: string, asset: number, signal: AbortSignal, inspect: Actor['
   loadAsset(id, asset, signal, inspect, response => response.arrayBuffer());
 
 async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
+  const start = performance.now();
   desired = { source: file, mode };
   if (graphicsLost) return;
   if (mode === 'append' && cast.length >= modelLimit) {
@@ -284,6 +311,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       }
     }
     const { id, model, warnings, assets } = preview;
+    const diagnostics = measurePreview(start, performance.now() - start);
     const inspection = inspectResources(assets ?? [], code => explain(new RequestError(code)));
     newSession = id;
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
@@ -306,8 +334,12 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
           throw Error('scene-textures');
         }
         // Cubism's shaders already invert the V coordinate.
+        const decodeStart = performance.now();
         const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
           .catch(() => { throw Error('texture-invalid'); });
+        const decode = performance.now() - decodeStart;
+        diagnostics.decode += decode;
+        inspection.record(asset, { decode });
         if (signal.aborted) {
           bitmap.close();
           signal.throwIfAborted();
@@ -338,13 +370,14 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
     const bad = next.load(moc, bitmaps, physics, pose);
     next.setPartNames(displayInfo?.Parts);
+    diagnostics.upload = next.textureUploadMs;
     next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
     const wasEmpty = !cast.length;
     if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
     const actor: Actor = { model: next, session: id, lease: new AbortController(), display: displayInfo,
-      pixels, label, remote, inspection, motionRequest: 0, expressionRequest: 0 };
+      pixels, label, remote, inspection, diagnostics, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
       first.panX = -canvas.clientWidth * .21;

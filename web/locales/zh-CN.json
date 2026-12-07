@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "加载诊断",
+  "manifestTime": "清单与权限检查",
+  "assetRequestTime": "请求与接收",
+  "textureDecodeTime": "纹理解码",
+  "textureUploadTime": "纹理上传提交",
+  "firstFrameTime": "首帧绘制",
+  "frameSummary": "平均帧间隔 {time} 毫秒 · 超过 50 毫秒 {slow} 次",
   "motionSync": "MotionSync",
   "soloPart": "单独显示此部件",
   "viewPartDetails": "查看详情",

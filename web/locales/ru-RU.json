@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "Диагностика загрузки",
+  "manifestTime": "Манифест и проверка доступа",
+  "assetRequestTime": "Запрос и получение",
+  "textureDecodeTime": "Декодирование текстур",
+  "textureUploadTime": "Отправка текстур",
+  "firstFrameTime": "Первый кадр отрисован",
+  "frameSummary": "Средний интервал {time} мс · {slow} свыше 50 мс",
   "motionSync": "MotionSync",
   "soloPart": "Показать только эту часть",
   "viewPartDetails": "Показать подробности",

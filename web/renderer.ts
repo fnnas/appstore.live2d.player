@@ -89,6 +89,11 @@ export class PlayerModel extends CubismUserModel {
   readonly shaders: string;
   readonly spec: any;
   readonly textureHandles: WebGLTexture[] = [];
+  textureUploadMs = 0;
+
+  get shadersReady() {
+    return Boolean(CubismShaderManager_WebGL.getInstance().getShader(this.gl)?._isShaderLoaded);
+  }
   bounds!: ReturnType<typeof vertexBounds>;
   parameters: any[] = [];
   zoom = 1;
@@ -189,6 +194,7 @@ export class PlayerModel extends CubismUserModel {
     const { gl } = this;
     renderer.startUp(gl);
     renderer.setIsPremultipliedAlpha(true);
+    const textureUploadStart = performance.now();
     for (const [index, texture] of textures.entries()) {
       const handle = gl.createTexture();
       if (!handle) throw Error('texture-invalid');
@@ -204,6 +210,7 @@ export class PlayerModel extends CubismUserModel {
       renderer.bindTexture(index, handle);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
+    this.textureUploadMs = performance.now() - textureUploadStart;
     return [
       physics && this.optional(physics, buffer => {
         this.loadPhysics(buffer, buffer.byteLength);

@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "讀込みの診斷",
+  "manifestTime": "目錄と權限の確認",
+  "assetRequestTime": "要求と受信",
+  "textureDecodeTime": "テクスチャの復號",
+  "textureUploadTime": "テクスチャ轉送の指示",
+  "firstFrameTime": "初回描畫",
+  "frameSummary": "平均間隔 {time} ms · 50 ms 超過 {slow} 囘",
   "motionSync": "MotionSync",
   "soloPart": "此の部品のみ表示",
   "viewPartDetails": "詳細を見る",

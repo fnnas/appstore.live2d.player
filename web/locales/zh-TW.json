@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "載入診斷",
+  "manifestTime": "清單與權限檢查",
+  "assetRequestTime": "請求與接收",
+  "textureDecodeTime": "紋理解碼",
+  "textureUploadTime": "紋理上傳提交",
+  "firstFrameTime": "首幀繪製",
+  "frameSummary": "平均影格間隔 {time} 毫秒 · 超過 50 毫秒 {slow} 次",
   "motionSync": "MotionSync",
   "soloPart": "單獨顯示此部件",
   "viewPartDetails": "查看詳細資料",

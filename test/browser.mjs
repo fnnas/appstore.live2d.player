@@ -219,6 +219,8 @@ async function verifyLocales() {
     await hosted.locator('#inspect-tab').click();
     assert.equal(await hosted.locator('#inspect-tab').evaluate(button => getComputedStyle(button).whiteSpace), 'nowrap');
     assert.equal(await hosted.locator('[data-asset-status="0"]').textContent(), 'Loaded');
+    await hosted.locator('#load-metrics').filter({ hasText: /First frame drawn \d+ ms/ }).waitFor();
+    assert.match(await hosted.locator('#inspect-assets').textContent(), /Request and receive \d+ ms/);
     assert.ok((await hosted.locator('[data-asset-status]').allTextContents()).includes('Not requested'));
     await hosted.getByRole('button', { name: 'Model', exact: true }).click();
     await hosted.getByRole('searchbox', { name: 'Search model parameters or parts' }).fill('xyz');

@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "불러오기 診斷",
+  "manifestTime": "目錄 및 權限 確認",
+  "assetRequestTime": "要請 및 受信",
+  "textureDecodeTime": "질감 解讀",
+  "textureUploadTime": "질감 傳送 提出",
+  "firstFrameTime": "첫 프레임 描畫",
+  "frameSummary": "平均 間隔 {time} ms · 50 ms 超過 {slow}回",
   "motionSync": "MotionSync",
   "soloPart": "이 部品만 表示",
   "viewPartDetails": "細部 보기",

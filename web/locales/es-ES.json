@@ -1,4 +1,11 @@
 {
+  "loadDiagnostics": "Diagnóstico de carga",
+  "manifestTime": "Manifiesto y acceso",
+  "assetRequestTime": "Solicitud y recepción",
+  "textureDecodeTime": "Decodificación de texturas",
+  "textureUploadTime": "Envío de texturas",
+  "firstFrameTime": "Primer cuadro dibujado",
+  "frameSummary": "Intervalo medio {time} ms · {slow} por encima de 50 ms",
   "motionSync": "MotionSync",
   "soloPart": "Mostrar solo esta parte",
   "viewPartDetails": "Ver detalles",

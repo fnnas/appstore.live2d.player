@@ -155,6 +155,9 @@ export function createControls({
     const timeline = input('timeline');
     timeline.disabled = !track;
     button('restart-motion').disabled = button('stop-motion').disabled = !track;
+    for (const key of ['previous-frame', 'next-frame', 'seek-exact', 'apply-range']) button(key).disabled = !track;
+    button('clear-range').disabled = !track?.interval;
+    button('apply-range').setAttribute('aria-pressed', String(Boolean(track?.interval)));
     const duration = track?.duration ?? 0;
     const time = track?.time ?? 0;
     timeline.max = String(duration || 1);
@@ -175,7 +178,27 @@ export function createControls({
     const name = (model && names.get(model)) || msg('noMotionSelected');
     localize(element('playing-name'), name);
     localize(element('playing-name'), name, 'title');
+    const track = model?.track;
+    input('loop-from').value = String(track?.interval?.[0] ?? 0);
+    input('loop-to').value = String(track?.interval?.[1] ?? track?.duration ?? 0);
+    input('seek-seconds').value = String(Number((track?.time ?? 0).toFixed(3)));
+    const events = element('motion-events');
+    events.replaceChildren();
+    for (const event of track?.events ?? []) {
+      const jump = document.createElement('button');
+      jump.type = 'button';
+      jump.textContent = `${event.time.toFixed(3)} s · ${event.value}`;
+      jump.onclick = () => seekTo(event.time);
+      events.append(jump);
+    }
     transport();
+  }
+
+  function seekTo(time: number) {
+    if (!model?.track || !Number.isFinite(time)) return;
+    model.seek(time);
+    input('seek-seconds').value = String(Number(model.track.time.toFixed(3)));
+    setPause(true);
   }
 
   function started(name: string | undefined, owner: PlayerModel) {
@@ -469,9 +492,23 @@ export function createControls({
   button('restart-motion').onclick = () => { model?.seek(0); setPause(false); };
   button('stop-motion').onclick = stopTrack;
   input('timeline').oninput = () => {
-    model?.seek(input('timeline').valueAsNumber);
-    setPause(true);
+    seekTo(input('timeline').valueAsNumber);
   };
+  button('seek-exact').onclick = () => seekTo(input('seek-seconds').valueAsNumber);
+  for (const [control, direction] of [['previous-frame', -1], ['next-frame', 1]] as const) {
+    button(control).onclick = () => {
+      const track = model?.track;
+      if (track) seekTo((Math.round(track.time * track.fps) + direction) / track.fps);
+    };
+  }
+  button('apply-range').onclick = () => {
+    if (!model?.setInterval(input('loop-from').valueAsNumber, input('loop-to').valueAsNumber)) {
+      toast(msg('invalidLoopInterval'));
+      return;
+    }
+    setPause(false);
+  };
+  button('clear-range').onclick = () => { model?.clearInterval(); transport(); };
   input('loop').onchange = () => model?.setLoop(input('loop').checked);
   select('play-speed').onchange = () => {
     if (!model) return;

@@ -641,6 +641,27 @@ try {
   await page.locator('#remove-character').click();
   await waitForModel('Mao');
   assert.equal(await page.locator('#scene-cast button').count(), 1);
+  await page.locator('#play-tab').click();
+  const definition = JSON.parse(await readFile(path.join(root, 'Mao', 'motions', 'mtn_02.motion3.json')));
+  definition.UserData = [{ Time: .25, Value: 'Cue' }];
+  definition.Meta.UserDataCount = 1;
+  definition.Meta.TotalUserDataSize = 3;
+  await page.locator('#motion-file').setInputFiles({
+    name: 'fixture.motion3.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(definition))
+  });
+  await page.locator('#playing-name').filter({ hasText: /^fixture$/ }).waitFor();
+  await page.locator('#precise-playback summary').click();
+  await page.locator('#motion-events button').filter({ hasText: 'Cue' }).click();
+  assert.equal(Number(await page.locator('#timeline').inputValue()), .25);
+  await page.locator('#next-frame').click();
+  const frameTime = (Math.round(.25 * definition.Meta.Fps) + 1) / definition.Meta.Fps;
+  assert.ok(Math.abs(Number(await page.locator('#timeline').inputValue()) - frameTime) < .001);
+  await page.locator('#loop-from').fill('0.1');
+  await page.locator('#loop-to').fill('0.2');
+  await page.locator('#apply-range').click();
+  assert.equal(await page.locator('#apply-range').getAttribute('aria-pressed'), 'true');
+  await page.locator('#clear-range').click();
+  assert.equal(await page.locator('#apply-range').getAttribute('aria-pressed'), 'false');
   console.log('Chromium verified playback, duplicate actors with independent settings, scene PNG export and removal.');
 } finally {
   await browser.close();

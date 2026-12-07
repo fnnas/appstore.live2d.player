@@ -88,10 +88,30 @@
               <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
               <label id="lip-control" hidden><input id="audio-lips" type="checkbox"><span data-i18n="lipSync"></span></label>
             </div>
+            <details id="precise-playback">
+              <summary data-i18n="precisePlayback"></summary>
+              <div class="control-row">
+                <button id="previous-frame" type="button" data-i18n="previousFrame"></button>
+                <button id="next-frame" type="button" data-i18n="nextFrame"></button>
+                <input id="seek-seconds" type="number" min="0" step="any" data-i18n-aria-label="seekExact">
+                <button id="seek-exact" type="button" data-i18n="seekExact"></button>
+              </div>
+              <div class="control-row">
+                <label><span data-i18n="loopFrom"></span><input id="loop-from" type="number" min="0" step="any"></label>
+                <label><span data-i18n="loopTo"></span><input id="loop-to" type="number" min="0" step="any"></label>
+                <button id="apply-range" type="button" data-i18n="loopInterval"></button>
+                <button id="clear-range" type="button" data-i18n="clearInterval"></button>
+              </div>
+              <div id="motion-events" class="items"></div>
+            </details>
           </div>
           <div class="tabs asset-tabs" role="group" data-i18n-aria-label="playbackAssets">
             <button id="motion-tab" type="button" aria-controls="motions" aria-pressed="true" data-i18n="motions"></button>
             <button id="expression-tab" type="button" aria-controls="expressions" aria-pressed="false" data-i18n="expressions"></button>
+          </div>
+          <div class="control-section">
+            <button id="open-motion-file" type="button" data-i18n="openMotionFile"></button>
+            <input id="motion-file" type="file" accept=".motion3.json" hidden>
           </div>
           <div id="motions" class="items"></div>
           <div id="expressions" class="items" hidden></div>

@@ -795,6 +795,27 @@ function browse(mode: OpenMode, source: 'nas' | 'url' = 'nas') {
 }
 ui('open').onclick = () => browse('replace');
 ui('append-model').onclick = () => browse('append');
+const motionFile = ui<HTMLInputElement>('motion-file');
+ui('open-motion-file').onclick = () => motionFile.click();
+motionFile.onchange = async () => {
+  const actor = selected, file = motionFile.files?.[0];
+  motionFile.value = '';
+  if (!actor || !file) return;
+  const stamp = ++actor.motionRequest;
+  try {
+    if (!/\.motion3\.json$/i.test(file.name) || file.size > 8 * 1024 * 1024) throw Error('motion-invalid');
+    const bytes = await file.arrayBuffer();
+    if (actor.lease.signal.aborted || stamp !== actor.motionRequest) return;
+    const name = file.name.replace(/\.motion3\.json$/i, '');
+    actor.model.motion(bytes, { name }, false);
+    actor.motion = undefined;
+    panelControls.started(name, actor.model);
+    panelControls.setPause(false, actor.model);
+    if (selected === actor) highlightEntry('motions');
+  } catch {
+    if (!actor.lease.signal.aborted && stamp === actor.motionRequest) toast(msg('error.motion-invalid'));
+  }
+};
 ui('save-local').onclick = () => void saveLocal();
 ui('send-back').onclick = () => arrange(-1);
 ui('bring-forward').onclick = () => arrange(1);

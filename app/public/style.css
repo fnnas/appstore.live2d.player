@@ -235,6 +235,8 @@ canvas.dragging { cursor: grabbing; }
 .model-field input { width: 100%; min-width: 0; }
 .inspect-row { display: grid; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .inspect-row small { color: var(--muted); }
+#precise-playback input[type='number'] { width: 65px; }
+#precise-playback summary { cursor: pointer; }
 .model-field button.quiet { width: auto; text-align: center; padding-inline: 5px; margin: 0; }
 .stage { background-color: var(--chosen-background, var(--workspace)); }
 .stage[data-background='solid'] { background-image: none; }

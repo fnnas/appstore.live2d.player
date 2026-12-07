@@ -97,7 +97,8 @@ export class PlayerModel extends CubismUserModel {
   follow = true;
   paused = false;
   loop = false;
-  track: { motion: CubismMotion; entry: CubismMotionQueueEntry; duration: number; time: number; idle: boolean } | null = null;
+  track: { motion: CubismMotion; entry: CubismMotionQueueEntry; duration: number; time: number; idle: boolean;
+    fps: number; events: { time: number; value: string }[]; interval?: [number, number] } | null = null;
   speed = 1;
   rotation = 0;
   flipX = false;
@@ -210,6 +211,7 @@ export class PlayerModel extends CubismUserModel {
   }
 
   motion(buffer: ArrayBuffer, entry: any, idle: boolean) {
+    const definition = JSON.parse(new TextDecoder().decode(buffer));
     const motion = this.loadMotion(buffer, buffer.byteLength, entry.name, undefined, undefined,
       undefined, undefined, undefined, true);
     if (!motion) throw Error('motion-invalid');
@@ -227,7 +229,14 @@ export class PlayerModel extends CubismUserModel {
     cursor.setStartTime(0);
     cursor.setFadeInStartTime(0);
     cursor.setEndTime(duration);
-    this.track = { motion, entry: cursor, time: 0, duration, idle };
+    const rate = Number(definition.Meta?.Fps);
+    const fps = rate > 0 && rate <= 240 ? rate : 30;
+    const events = Array.isArray(definition.UserData) ? definition.UserData.slice(0, 256)
+      .filter(event => typeof event?.Time === 'number' && event.Time >= 0 && event.Time <= duration &&
+        typeof event.Value === 'string')
+      .map(event => ({ time: event.Time, value: event.Value.slice(0, 160) }))
+      .sort((left, right) => left.time - right.time) : [];
+    this.track = { motion, entry: cursor, time: 0, duration, idle, fps, events };
     this.configureFade();
   }
 
@@ -238,7 +247,24 @@ export class PlayerModel extends CubismUserModel {
 
   private configureFade() {
     if (!this.track) return;
-    this.track.entry.setEndTime(this.loop || this.track.idle ? -1 : this.track.duration);
+    this.track.entry.setEndTime(this.loop || this.track.idle || this.track.interval ? -1 : this.track.duration);
+  }
+
+  setInterval(start: number, end: number) {
+    const track = this.track;
+    if (!track || !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > track.duration || end <= start) {
+      return false;
+    }
+    track.interval = [start, end];
+    this.seek(start);
+    this.configureFade();
+    return true;
+  }
+
+  clearInterval() {
+    if (!this.track) return;
+    this.track.interval = undefined;
+    this.configureFade();
   }
 
   stopMotion() {
@@ -517,7 +543,12 @@ export class PlayerModel extends CubismUserModel {
     const track = this.track;
     if (track) {
       track.time += step;
-      if (track.time > track.duration) track.time = this.loop || track.idle ? track.time % track.duration : track.duration;
+      if (step > 0 && track.interval && (track.time >= track.interval[1] || track.time < track.interval[0])) {
+        const [start, end] = track.interval;
+        track.time = start + Math.max(0, track.time - end) % (end - start);
+      } else if (track.time > track.duration) {
+        track.time = this.loop || track.idle ? track.time % track.duration : track.duration;
+      }
       track.entry.setIsFinished(false);
       track.motion.updateParameters(model, track.entry, track.time);
     } else if (this.blink) this._eyeBlink?.updateParameters(model, step);

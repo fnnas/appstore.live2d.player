@@ -1,4 +1,12 @@
 {
+  "parameterTrace": "Parameter trace",
+  "parameterMotionValue": "Motion",
+  "parameterInteractionValue": "Expression and tracking",
+  "parameterLipValue": "After lips",
+  "parameterPhysicsValue": "After physics",
+  "parameterFinalValue": "Final value",
+  "parameterManualActive": "Manual override active",
+  "parameterNow": "Now",
   "textureAtlas": "Texture atlas and UVs",
   "alphaChannel": "Alpha channel",
   "compareModels": "A/B comparison",

@@ -1,4 +1,12 @@
 {
+  "parameterTrace": "参数曲线",
+  "parameterMotionValue": "动作",
+  "parameterInteractionValue": "表情与跟随",
+  "parameterLipValue": "口型后",
+  "parameterPhysicsValue": "物理后",
+  "parameterFinalValue": "最终值",
+  "parameterManualActive": "手动覆盖生效",
+  "parameterNow": "现在",
   "textureAtlas": "纹理图集与 UV",
   "alphaChannel": "透明通道",
   "compareModels": "A/B 对照",

@@ -1,4 +1,12 @@
 {
+  "parameterTrace": "Parameterverlauf",
+  "parameterMotionValue": "Bewegung",
+  "parameterInteractionValue": "Ausdruck und Tracking",
+  "parameterLipValue": "Nach Lippensynchronisation",
+  "parameterPhysicsValue": "Nach Physik",
+  "parameterFinalValue": "Endwert",
+  "parameterManualActive": "Manuelle Überschreibung aktiv",
+  "parameterNow": "Jetzt",
   "textureAtlas": "Texturatlas und UVs",
   "alphaChannel": "Alphakanal",
   "compareModels": "A/B-Vergleich",

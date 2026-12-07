@@ -1,5 +1,6 @@
 import { PlayerModel } from './renderer';
 import { maxMotionSyncSeconds } from './motion-sync';
+import { createParameterTrace } from './parameter-trace';
 import { localize, msg, t, type Text } from './i18n';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -43,6 +44,7 @@ export function createControls({
   let display: Record<string, Map<string, Label>> = {};
   let visible: VisibleField[] = [];
   const expandedPartDetails = new WeakMap<PlayerModel, Set<number>>();
+  const parameterTrace = createParameterTrace();
   let lastRefresh = -Infinity;
   const workspace = stage.closest<HTMLElement>('.workspace')!;
   let audioContext: AudioContext | null = null;
@@ -504,12 +506,14 @@ export function createControls({
     const parts = fieldsKind() === 'parts';
     const index = model?.selectedParameter;
     summary.hidden = parts || index == null;
+    element('parameter-trace').hidden = summary.hidden;
     body.replaceChildren();
     if (!model || parts || index == null) return;
     const parameter = model.getParameterInspection(index);
     appendInspection(body, parameter.id);
     for (const link of parameter.links) appendInspection(body, () => `${link.group} · ${t(link.input ? 'physicsInput' : 'physicsOutput')}`);
     if (!parameter.links.length) appendInspection(body, msg('noPhysicsLinks'));
+    parameterTrace.draw(model.parameterSamples, model.parameterEdits.has(index));
   }
 
   function refreshFields() {
@@ -727,7 +731,13 @@ export function createControls({
       lastRefresh = time;
       updateView();
       if (!element('play-pane').hidden) transport();
-      if (!element('model-pane').hidden && !element('panel').hidden) refreshFields();
+      if (!element('model-pane').hidden && !element('panel').hidden) {
+        refreshFields();
+        const parameter = model.selectedParameter;
+        if (!element('parameter-trace').hidden && parameter !== null) {
+          parameterTrace.draw(model.parameterSamples, model.parameterEdits.has(parameter));
+        }
+      }
     }
   };
 }

@@ -8,6 +8,7 @@ import { CubismWebGLOffscreenManager } from '@cubism/rendering/cubismoffscreenma
 import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl';
 import { partBoxPainter, releasePartBoxPainter, type PartBox } from './part-boxes';
 import { prepareMotionSync } from './motion-sync';
+import { traceWindow, type ParameterSample } from './parameter-trace';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -115,7 +116,13 @@ export class PlayerModel extends CubismUserModel {
   showHitboxes = false;
   showPartBoxes = false;
   selectedPart: number | null = null;
-  selectedParameter: number | null = null;
+  private inspectedParameter: number | null = null;
+  readonly parameterSamples: ParameterSample[] = [];
+  get selectedParameter() { return this.inspectedParameter; }
+  set selectedParameter(value: number | null) {
+    if (value !== this.inspectedParameter) this.parameterSamples.length = 0;
+    this.inspectedParameter = value;
+  }
   soloPart: number | null = null;
   private physicsParameters = new Map<string, { group: string; input: boolean }[]>();
   private hitboxDrawables: { index: number; name: string }[] = [];
@@ -627,6 +634,10 @@ export class PlayerModel extends CubismUserModel {
       -2 * this.panY / height - b * bounds.x - d * bounds.y, 0, 1]));
     const model = this.getModel();
     const step = this.paused ? 0 : delta * this.speed;
+    const lastSample = this.parameterSamples.at(-1);
+    const sampleTime = performance.now();
+    const traceIndex = delta > 0 && (!lastSample || sampleTime - lastSample.time >= 50) ? this.selectedParameter : null;
+    const readParameter = () => traceIndex === null ? 0 : model.getParameterValueByIndex(traceIndex);
     this._dragManager.update(delta);
     model.loadParameters();
     this.partDefaults.forEach((value, index) => model.setPartOpacityByIndex(index, value));
@@ -643,6 +654,7 @@ export class PlayerModel extends CubismUserModel {
       track.entry.setIsFinished(false);
       track.motion.updateParameters(model, track.entry, track.time);
     } else if (this.blink) this._eyeBlink?.updateParameters(model, step);
+    const motionValue = readParameter();
     this._expressionManager.updateMotion(model, step);
     if (this.breath && this.breathParameter) {
       this.breathPhase = (this.breathPhase + step * 1.6) % (2 * Math.PI);
@@ -652,6 +664,7 @@ export class PlayerModel extends CubismUserModel {
     this.parameters.forEach((parameter, index) => {
       if (parameter) model.addParameterValueById(parameter, [x * 25, y * 25, x * y * -10, x * 8, x, y][index]);
     });
+    const interactionValue = readParameter();
     let synchronized = false;
     try {
       synchronized = this.motionSyncPlayback?.apply(this.motionSyncTime) ?? false;
@@ -661,6 +674,7 @@ export class PlayerModel extends CubismUserModel {
     if (!synchronized) {
       for (const lip of this.lipIds) if (this.lipLevel > 0) model.addParameterValueById(lip, this.lipLevel);
     }
+    const lipValue = readParameter();
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
     if (this.physics && this._physics) {
       const values = model.getModel().parameters.values;
@@ -677,6 +691,7 @@ export class PlayerModel extends CubismUserModel {
     } else {
       this.physicsValues = null;
     }
+    const physicsValue = readParameter();
     if (this.pose && this._pose) {
       this.poseParts?.forEach((value, index) => model.setPartOpacityByIndex(index, value));
       this._pose.updateParameters(model, step);
@@ -688,6 +703,14 @@ export class PlayerModel extends CubismUserModel {
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
     for (const [index, value] of this.partEdits) model.setPartOpacityByIndex(index, value);
     model.update();
+    if (traceIndex !== null) {
+      const values = [motionValue, interactionValue, lipValue, physicsValue, readParameter()];
+      if (values.every(Number.isFinite)) {
+        this.parameterSamples.push({ time: sampleTime, motion: values[0], interaction: values[1], lips: values[2],
+          physics: values[3], final: values[4] });
+        while (this.parameterSamples[0].time < sampleTime - traceWindow) this.parameterSamples.shift();
+      }
+    }
     const viewport = [0, 0, canvas.width, canvas.height];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);

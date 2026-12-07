@@ -1,4 +1,12 @@
 {
+  "parameterTrace": "Кривая параметра",
+  "parameterMotionValue": "Движение",
+  "parameterInteractionValue": "Выражение и отслеживание",
+  "parameterLipValue": "После синхронизации губ",
+  "parameterPhysicsValue": "После физики",
+  "parameterFinalValue": "Конечное значение",
+  "parameterManualActive": "Действует ручная замена",
+  "parameterNow": "Сейчас",
   "textureAtlas": "Атлас текстур и UV",
   "alphaChannel": "Альфа-канал",
   "compareModels": "Сравнение A/B",

@@ -413,8 +413,12 @@ try {
   const angle = page.getByRole('spinbutton', { name: '角度 X 数值', exact: true });
   await page.locator('button[data-parameter-index][title="ParamAngleX"]').click();
   assert.match(await page.locator('#field-inspection').textContent(), /ParamAngleX.*物理输入/);
+  await page.locator('#parameter-trace').waitFor();
   await angle.fill('25');
   await angle.press('Tab');
+  await page.locator('[data-trace-value="final"]').filter({ hasText: '25.000' }).waitFor();
+  await page.locator('#parameter-override-state').waitFor();
+  assert.notEqual(await page.locator('[data-trace-value="motion"]').textContent(), '25.000');
   await page.locator('#show-edited').check();
   assert.equal(await page.locator('.model-field').count(), 1);
   assert.equal(await angle.inputValue(), '25');

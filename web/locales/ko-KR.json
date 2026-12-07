@@ -1,4 +1,12 @@
 {
+  "parameterTrace": "매개變數 曲線",
+  "parameterMotionValue": "動作",
+  "parameterInteractionValue": "表情 및 追跡",
+  "parameterLipValue": "립싱크 後",
+  "parameterPhysicsValue": "物理 後",
+  "parameterFinalValue": "最終값",
+  "parameterManualActive": "手動 덮어쓰기 使用 中",
+  "parameterNow": "只今",
   "textureAtlas": "질감 圖集과 UV",
   "alphaChannel": "透明 通路",
   "compareModels": "A/B 對照",

@@ -441,7 +441,25 @@ export function createPlayerServer({
   return server;
 }
 
+function probeRuntime(expected) {
+  const bun = process.versions.bun;
+  const node = process.versions.node;
+  if (expected === 'bun') {
+    if (!bun || !Bun.semver.satisfies(bun, '>=1.3.9')) {
+      throw Error(`Bun 1.3.9 or newer is required. Found ${bun ?? `Node.js ${node}`}.`);
+    }
+  } else if (bun || !['22', '24', '26'].includes(expected) || node.split('.')[0] !== expected) {
+    throw Error(`Expected Node.js ${expected}. Found ${bun ? `Bun ${bun}` : `Node.js ${node}`}.`);
+  }
+  console.log(bun ? `Bun ${bun}` : `Node.js ${node}`);
+  console.log('LIVE2D_RUNTIME_PROBE_OK');
+}
+
 async function main() {
+  if (process.argv[2] === '--probe') {
+    probeRuntime(process.argv[3]);
+    return;
+  }
   const socket = process.env.LIVE2D_SOCKET;
   const token = process.env.TRIM_API_TOKEN;
   if (!socket || !path.isAbsolute(socket) || !token) throw Error('Missing absolute system socket path or API token');

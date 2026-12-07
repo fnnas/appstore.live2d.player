@@ -149,7 +149,7 @@ npm run build
 
 调试构建在 `dist/` 生成未签名的 `.fpk` 和对应的 `.fpk.sha256`。
 
-同次构建还会生成 `.source-maps.zip`，包含播放器与授权回调的 source map。映射可配合对应版本的源码定位浏览器错误。
+构建会压缩播放器和授权回调，并把后端合并为单个 `server.mjs`。同次构建生成的 `.source-maps.zip` 包含这三个文件的映射，可配合对应版本的源码排查问题。
 
 构建脚本会下载并校验 Cubism 5 SDK for Web R5，再生成 `app.tgz` 和 FPK。
 

@@ -50,7 +50,7 @@ probe_runtime() {
         probe_failure="$candidate is missing or is not executable."
         return 1
     fi
-    output=$( (ulimit -c 0; exec timeout --kill-after=1s 6s "$candidate" "$target/runtime-probe.mjs" "$expected") 2>&1 ) || code=$?
+    output=$( (ulimit -c 0; exec timeout --kill-after=1s 6s "$candidate" "$target/server.mjs" --probe "$expected") 2>&1 ) || code=$?
     if (( code == 0 )) && [[ $'\n'"$output"$'\n' == *$'\nLIVE2D_RUNTIME_PROBE_OK\n'* ]]; then
         runtime="$candidate"
         printf 'Selected %s\n%s\n' "$candidate" "$output" >>"$log"

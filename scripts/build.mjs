@@ -57,7 +57,10 @@ if (priorStage) {
   }
   await rm(output, { recursive: true });
 }
-await cp('app', output, { recursive: true });
+await mkdir(output, { recursive: true });
+for (const directory of ['public', 'ui', 'licenses']) {
+  await cp(path.join('app', directory), path.join(output, directory), { recursive: true });
+}
 const publicDir = path.join(output, 'public');
 if (revision) {
   const indexFile = path.join(publicDir, 'index.html');
@@ -79,29 +82,48 @@ for (const candidate of ['LICENSE', 'LICENSE.md', 'LICENSE.txt']) {
   try { await cp(path.join(trimRoot, candidate), path.join(licenses, 'trim-web-app-LICENSE')); break; }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
 }
-const { outputFiles } = await build({
-  entryPoints: ['web/player.ts', 'web/callback.ts'],
-  outdir: publicDir,
+const bundleOptions = {
   bundle: true,
   format: 'esm',
-  target: ['chrome100', 'safari16.4'],
+  minify: true,
+  legalComments: 'external',
   sourcemap: 'external',
   sourcesContent: false,
-  write: false,
-  alias: { '@cubism': path.join(sdk, 'Framework', 'src') }
-});
+  write: false
+};
+const bundles = await Promise.all([
+  build({
+    ...bundleOptions,
+    entryPoints: ['web/player.ts', 'web/callback.ts'],
+    outdir: publicDir,
+    target: ['chrome100', 'safari16.4'],
+    alias: { '@cubism': path.join(sdk, 'Framework', 'src') }
+  }),
+  build({
+    ...bundleOptions,
+    entryPoints: ['app/server.mjs'],
+    outfile: path.join(output, 'server.mjs'),
+    platform: 'node',
+    target: 'node22',
+    // Keep function names intact in server error stacks.
+    keepNames: true
+  })
+]);
 const mapDir = path.join(cache, 'source-maps');
 await mkdir(mapDir, { recursive: true });
 const maps = [];
-for (const file of outputFiles) {
-  if (file.path.endsWith('.map')) {
-    const map = JSON.parse(file.text);
-    map.sources = map.sources.map(source => path.relative(root, path.resolve(publicDir, source)).split(path.sep).join('/'));
-    const target = path.join(mapDir, path.basename(file.path));
+for (const { path: filename, text, contents } of bundles.flatMap(bundle => bundle.outputFiles)) {
+  if (filename.endsWith('.map')) {
+    const map = JSON.parse(text);
+    map.sources = map.sources.map(source =>
+      path.relative(root, path.resolve(path.dirname(filename), source)).split(path.sep).join('/'));
+    const target = path.join(mapDir, path.basename(filename));
     await writeFile(target, JSON.stringify(map));
     maps.push(target);
+  } else if (filename.endsWith('.LEGAL.txt')) {
+    if (text.trim()) await writeFile(path.join(licenses, path.basename(filename)), contents);
   } else {
-    await writeFile(file.path, file.contents);
+    await writeFile(filename, contents);
   }
 }
 const packArgs = ['-B', 'scripts/pack.py', output];

@@ -325,6 +325,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     const [physics, pose, metadata] = await Promise.all([
       optional(model.physics, 'physics'), optional(model.pose, 'pose'), optional(model.displayInfo, 'parameterNames')
     ]);
+    const motionSync = await optional(model.motionSync, 'motionSync');
     let displayInfo;
     if (metadata) {
       try { displayInfo = JSON.parse(new TextDecoder().decode(metadata)); }
@@ -337,6 +338,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
     const bad = next.load(moc, bitmaps, physics, pose);
     next.setPartNames(displayInfo?.Parts);
+    next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
     const wasEmpty = !cast.length;
     if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
@@ -430,7 +432,7 @@ async function playMotion(entry: any, actor = selected, idle = false) {
     if (selected === actor) highlightEntry('motions', actor.motion);
     if (entry.sound != null) {
       const sound = await loadAsset(session, entry.sound, signal, actor.inspection, response => response.blob());
-      if (stamp === actor.motionRequest && !signal.aborted) panelControls.setAudio(sound, model);
+      if (stamp === actor.motionRequest && !signal.aborted) panelControls.setAudio(sound, model, entry.motionSync);
     }
   } catch (error) {
     if (error instanceof Error && error.message === 'motion-invalid') actor.inspection.update(entry.asset, undefined, 'motion-invalid');

@@ -118,6 +118,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     entries: array(entries).map(entry => {
       const asset = register(entry?.File, 'motion');
       return { asset, sound: optionalAsset(entry.Sound, 'audio'), name: assets[asset].name.replace(/\.motion3\.json$/i, ''),
+        motionSync: typeof entry.MotionSync === 'string' ? entry.MotionSync.slice(0, 120) : undefined,
         fadeIn: range(entry.FadeInTime), fadeOut: range(entry.FadeOutTime) };
     })
   }));
@@ -128,11 +129,12 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const hitAreas = array(json.HitAreas).slice(0, 32)
     .filter(area => typeof area?.Name === 'string' && typeof area.Id === 'string')
     .map(({ Name, Id }) => ({ name: Name.slice(0, 120), id: Id.slice(0, 128) }));
+  const motionSync = optionalAsset(refs.MotionSync, 'motionSync');
   const model = { name: filename.replace(/(?:\.model3)?\.json$/i, '') || 'Live2D',
-    moc, textures, physics, pose, displayInfo, expressions, motions, hitAreas, eyes: ids('EyeBlink'), lips: ids('LipSync') };
+    moc, textures, physics, pose, displayInfo, motionSync, expressions, motions, hitAreas, eyes: ids('EyeBlink'), lips: ids('LipSync') };
   if (!copy) return { assets, model };
   return { assets, model, copy: localCopy(json, refs, model, assets, {
     UserData: optionalAsset(refs.UserData, 'userData'),
-    MotionSync: optionalAsset(refs.MotionSync, 'motionSync')
+    MotionSync: motionSync
   }) };
 }

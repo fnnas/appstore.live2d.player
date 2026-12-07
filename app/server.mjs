@@ -25,7 +25,8 @@ const staticFiles = new Map([
   ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
   ['/style.css', 'style.css'], ['/player.js', 'player.js'], ['/callback.js', 'callback.js'],
   ['/callback.html', 'callback.html'], ['/icon.png', 'icon.png'],
-  ['/vendor/live2dcubismcore.min.js', 'vendor/live2dcubismcore.min.js']
+  ['/vendor/live2dcubismcore.min.js', 'vendor/live2dcubismcore.min.js'],
+  ['/vendor/live2dcubismmotionsynccore.min.js', 'vendor/live2dcubismmotionsynccore.min.js']
 ]);
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -325,6 +326,7 @@ export function createPlayerServer({
     if (!exists(model.physics)) model.physics = null;
     if (!exists(model.pose)) model.pose = null;
     if (!exists(model.displayInfo)) model.displayInfo = null;
+    if (!exists(model.motionSync)) model.motionSync = null;
     return { id: openSession(uid, file, resources), model, warnings, assets: inventory };
   }
 
@@ -343,7 +345,7 @@ export function createPlayerServer({
       }
       const uid = gatewayUid(req);
       const staticFile = staticFiles.get(route) ??
-        (/^\/vendor\/shaders\/[a-z]+\.(?:vert|frag)$/.test(route) ? route.slice(1) : null);
+        (/^\/(?:vendor\/shaders\/[a-z]+\.(?:vert|frag)|chunks\/[a-zA-Z0-9-]+\.js)$/.test(route) ? route.slice(1) : null);
       if (req.method === 'GET' && staticFile) {
         const file = path.join(root, staticFile);
         const stat = await lstat(file);

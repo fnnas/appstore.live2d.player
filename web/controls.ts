@@ -1,4 +1,5 @@
 import { PlayerModel } from './renderer';
+import { maxMotionSyncSeconds } from './motion-sync';
 import { localize, msg, t, type Text } from './i18n';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -46,6 +47,7 @@ export function createControls({
   const workspace = stage.closest<HTMLElement>('.workspace')!;
   let audioContext: AudioContext | null = null;
   type Sound = { audio: HTMLAudioElement; url: string; starting: boolean; blocked: boolean;
+    data: Blob; mapping?: string; motionSync: 'idle' | 'loading' | 'ready' | 'failed';
     source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
   const sounds = new Map<PlayerModel, Sound>();
   const names = new WeakMap<PlayerModel, string>();
@@ -53,7 +55,7 @@ export function createControls({
   function prefs(owner: PlayerModel) {
     let value = preferences.get(owner);
     if (!value) {
-      value = { mute: false, volume: 1, lips: false, idle: true };
+      value = { mute: false, volume: 1, lips: owner.hasMotionSync, idle: true };
       preferences.set(owner, value);
     }
     return value;
@@ -70,12 +72,14 @@ export function createControls({
       URL.revokeObjectURL(sound.url);
     }
     owner.lipLevel = 0;
+    owner.resetMotionSync();
   }
 
-  function setAudio(data: Blob, owner: PlayerModel) {
+  function setAudio(data: Blob, owner: PlayerModel, mapping?: string) {
     resetAudio(owner);
     const audio = new Audio();
-    const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false };
+    const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false,
+      data, mapping, motionSync: 'idle' };
     sounds.set(owner, sound);
     audio.src = sound.url;
     audio.addEventListener('error', () => {
@@ -83,7 +87,10 @@ export function createControls({
       toast(msg('audioDecodeFailed'));
       resetAudio(owner);
     }, { once: true });
-    audio.addEventListener('loadedmetadata', () => syncAudio(owner, true));
+    audio.addEventListener('loadedmetadata', () => {
+      applyAudio(owner);
+      syncAudio(owner, true);
+    });
     applyAudio(owner);
     syncAudio(owner, true);
   }
@@ -108,6 +115,24 @@ export function createControls({
     audio.muted = settings.mute;
     audio.volume = settings.volume;
     audio.playbackRate = owner.speed;
+    if (settings.lips && owner.hasMotionSync && sound.motionSync === 'idle' &&
+        Number.isFinite(audio.duration) && audio.duration > 0) {
+      if (audio.duration > maxMotionSyncSeconds) {
+        sound.motionSync = 'failed';
+        toast(msg('lipSyncUnavailable'));
+      } else {
+        sound.motionSync = 'loading';
+        void owner.setMotionSyncAudio(sound.data, sound.mapping).then(() => {
+          if (sounds.get(owner) !== sound) return;
+          sound.motionSync = 'ready';
+          syncAudio(owner, true);
+        }).catch(() => {
+          if (sounds.get(owner) !== sound) return;
+          sound.motionSync = 'failed';
+          toast(msg('lipSyncUnavailable'));
+        });
+      }
+    }
     if (!settings.lips || !owner.lipIds.length || sound.source) return;
     try {
       audioContext ??= new AudioContext();
@@ -143,6 +168,7 @@ export function createControls({
         }
       }).finally(() => { sound.starting = false; });
     }
+    owner.motionSyncTime = prefs(owner).lips && sound.motionSync === 'ready' && validTime ? time : -1;
     if (sound.analyser && sound.samples && !audio.paused && prefs(owner).lips) {
       sound.analyser.getFloatTimeDomainData(sound.samples);
       let energy = 0;
@@ -544,7 +570,8 @@ export function createControls({
     element('physics-forces').hidden = !model.hasPhysics;
     const sound = model.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.sound != null));
     element('audio-controls').hidden = !sound;
-    element('lip-control').hidden = !model.lipIds.length;
+    element('lip-control').hidden = !model.lipIds.length && !model.hasMotionSync;
+    localize(element('lip-control-label'), msg(model.hasMotionSync ? 'motionSync' : 'lipSync'));
     input('model-filter').value = '';
     input('show-edited').checked = false;
     for (const axis of ['gravity', 'wind'] as const) for (const direction of ['x', 'y'] as const) {

@@ -271,8 +271,10 @@ test('saving a remote model reuses cached assets and checks access to the select
   assert.equal(copied.model.motions[0].entries[0].fadeIn, 0);
   assert.deepEqual(await Promise.all(copied.assets.map(asset => files.read(asset.file, 1000).then(String))), [
     mocUrl, textureUrl, secondTextureUrl,
-    'https://assets.example/happy.exp3.json', 'https://assets.example/stare.motion3.json', 'https://assets.example/voice.ogg'
+    'https://assets.example/happy.exp3.json', 'https://assets.example/stare.motion3.json', 'https://assets.example/voice.ogg',
+    'https://assets.example/demo.motionsync3.json'
   ]);
+  assert.equal(copied.assets[copied.model.motionSync].type, 'motionSync');
   const reopened = await (await post('preview', { path: saved })).json();
   assert.deepEqual(reopened.warnings, []);
   assert.equal((await post(`preview/${reopened.id}/save`, { path: folder })).status, 404);

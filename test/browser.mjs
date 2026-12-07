@@ -7,7 +7,9 @@ import { PlayerError, prefix } from '../app/access.mjs';
 import { createPlayerServer } from '../app/server.mjs';
 
 const { name: sdk } = JSON.parse(await readFile(new URL('../scripts/cubism-sdk.json', import.meta.url), 'utf8'));
+const { name: motionSdk } = JSON.parse(await readFile(new URL('../scripts/motion-sync-sdk.json', import.meta.url), 'utf8'));
 const root = path.resolve('.cache', sdk, 'Samples', 'Resources');
+const motionRoot = path.resolve('.cache', motionSdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const mapped = file => path.join(root, file.slice(folder.length + 1));
 let granted = true;
@@ -56,7 +58,8 @@ const remote = async url => {
   const location = new URL(url);
   if (location.pathname === '/Wanko/Wanko.moc3') await pendingGeometry;
   if (delayIdle && location.pathname === '/Wanko/motions/idle_01.motion3.json') await pendingIdle;
-  let data = await readFile(path.join(root, decodeURIComponent(location.pathname)));
+  const source = location.pathname.startsWith('/Kei_vowels/') ? motionRoot : root;
+  let data = await readFile(path.join(source, decodeURIComponent(location.pathname)));
   const hitboxes = location.searchParams.get('hitboxes');
   if (hitboxes) {
     const spec = JSON.parse(data);
@@ -144,9 +147,13 @@ async function verifyLocales() {
     ['nl-NL', 'en', 'Open Model']
   ]) {
     const check = await browser.newPage({ extraHTTPHeaders: auth, locale: browserTag });
+    const startup = [];
+    check.on('pageerror', error => startup.push(error.stack));
     try {
       await check.goto(`${base}/`);
-      await check.getByRole('button', { name: title, exact: true }).waitFor({ timeout: 5000 });
+      await check.getByRole('button', { name: title, exact: true }).waitFor({ timeout: 5000 }).catch(error => {
+        throw Error(`${error.message}\n${startup.join('\n')}`);
+      });
       assert.equal(await check.locator('html').getAttribute('lang'), appTag);
     } finally {
       await check.close();
@@ -690,6 +697,24 @@ try {
   assert.equal(await page.locator('#apply-range').getAttribute('aria-pressed'), 'true');
   await page.locator('#clear-range').click();
   assert.equal(await page.locator('#apply-range').getAttribute('aria-pressed'), 'false');
+  await page.goto(`${base}/`);
+  await page.locator('#choose-url').click();
+  await page.locator('#model-url').fill('https://models.test/Kei_vowels/Kei_vowels.model3.json');
+  await page.locator('#submit-url').click();
+  await waitForModel('Kei_vowels');
+  await page.locator('#controls').click();
+  await page.locator('#motions').getByRole('button', { name: '01_kei_en', exact: true }).click();
+  await page.locator('#lip-control').getByText('MotionSync', { exact: true }).waitFor();
+  assert.equal(await page.locator('#audio-lips').isChecked(), true);
+  await page.locator('#model-tab').click();
+  await page.locator('#model-kind').selectOption('parameters');
+  await page.locator('#model-filter').fill('ParamA');
+  const vowel = page.locator('.model-field:has([title="ParamA"]) input[type="number"]');
+  await vowel.waitFor();
+  await page.waitForFunction(() => {
+    const row = document.querySelector('.model-field:has([title="ParamA"])');
+    return Number(row?.querySelector('input[type="number"]').value) > .04;
+  }, null, { timeout: 15000 }).catch(error => { throw Error(`${error.message}\n${errors.join('\n')}`); });
   console.log('Chromium verified playback, duplicate actors with independent settings, scene PNG export and removal.');
 } finally {
   await browser.close();

@@ -1,4 +1,5 @@
 {
+  "motionSync": "MotionSync",
   "soloPart": "Показать только эту часть",
   "viewPartDetails": "Показать подробности",
   "drawOrder": "Порядок отрисовки",

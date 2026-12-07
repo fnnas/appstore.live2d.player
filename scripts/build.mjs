@@ -46,6 +46,23 @@ catch (error) {
 if (createHash('sha256').update(archive).digest('hex') !== checksum) throw Error('Invalid Cubism SDK checksum');
 run(python, ['-m', 'zipfile', '-e', zip, cache]);
 const sdk = path.join(cache, name);
+const sync = JSON.parse(await readFile(new URL('./motion-sync-sdk.json', import.meta.url), 'utf8'));
+const syncZip = path.join(cache, `${sync.name}.zip`);
+let syncArchive = await readFile(syncZip).catch(error => {
+  if (error.code !== 'ENOENT') throw error;
+  return undefined;
+});
+if (!syncArchive) {
+  const response = await fetch(`https://cubism.live2d.com/motion-sync-plugin/bin/${sync.name}.zip`, {
+    signal: AbortSignal.timeout(120000)
+  });
+  if (!response.ok) throw Error(`MotionSync Plugin download failed with HTTP ${response.status}`);
+  syncArchive = Buffer.from(await response.arrayBuffer());
+  if (createHash('sha256').update(syncArchive).digest('hex') === sync.sha256) await writeFile(syncZip, syncArchive);
+}
+if (createHash('sha256').update(syncArchive).digest('hex') !== sync.sha256) throw Error('Invalid MotionSync Plugin checksum');
+run(python, ['-m', 'zipfile', '-e', syncZip, cache]);
+const motionSdk = path.join(cache, sync.name);
 const output = path.join(cache, 'stage');
 const priorStage = await lstat(output).catch(error => {
   if (error.code !== 'ENOENT') throw error;
@@ -71,10 +88,16 @@ if (revision) {
 const vendor = path.join(publicDir, 'vendor');
 await mkdir(vendor, { recursive: true });
 await cp(path.join(sdk, 'Core', 'live2dcubismcore.min.js'), path.join(vendor, 'live2dcubismcore.min.js'));
+await cp(path.join(motionSdk, 'Core', 'CRI', 'live2dcubismmotionsynccore.min.js'),
+  path.join(vendor, 'live2dcubismmotionsynccore.min.js'));
 await cp(path.join(sdk, 'Framework', 'Shaders', 'WebGL'), path.join(vendor, 'shaders'), { recursive: true });
 const licenses = path.join(output, 'licenses');
 await mkdir(licenses, { recursive: true });
 for (const part of ['Core', 'Framework']) await cp(path.join(sdk, part, 'LICENSE.md'), path.join(licenses, `Cubism-${part}.md`));
+await cp(path.join(motionSdk, 'LICENSE.md'), path.join(licenses, 'MotionSync.md'));
+await cp(path.join(motionSdk, 'NOTICE.md'), path.join(licenses, 'MotionSync-notice.md'));
+await cp(path.join(motionSdk, 'Core', 'CRI', 'LICENSE.md'), path.join(licenses, 'MotionSync-CRI.md'));
+await cp(path.join(motionSdk, 'Core', 'CRIWARELOGO_1.png'), path.join(licenses, 'CRIWARELOGO_1.png'));
 const trimRoot = path.join(root, 'node_modules', '@trimjs', 'web-app');
 const trimPackage = await readFile(path.join(trimRoot, 'package.json'));
 await writeFile(path.join(licenses, 'trim-web-app-package.json'), trimPackage);
@@ -96,8 +119,14 @@ const bundles = await Promise.all([
     ...bundleOptions,
     entryPoints: ['web/player.ts', 'web/callback.ts'],
     outdir: publicDir,
+    splitting: true,
+    chunkNames: 'chunks/[name]-[hash]',
     target: ['chrome100', 'safari16.4'],
-    alias: { '@cubism': path.join(sdk, 'Framework', 'src') }
+    alias: {
+      '@cubism': path.join(sdk, 'Framework', 'src'),
+      '@framework': path.join(sdk, 'Framework', 'src'),
+      '@motionsync': path.join(motionSdk, 'Framework', 'src')
+    }
   }),
   build({
     ...bundleOptions,
@@ -123,6 +152,7 @@ for (const { path: filename, text, contents } of bundles.flatMap(bundle => bundl
   } else if (filename.endsWith('.LEGAL.txt')) {
     if (text.trim()) await writeFile(path.join(licenses, path.basename(filename)), contents);
   } else {
+    await mkdir(path.dirname(filename), { recursive: true });
     await writeFile(filename, contents);
   }
 }

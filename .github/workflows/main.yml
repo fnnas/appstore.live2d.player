@@ -76,14 +76,18 @@ jobs:
         run: |
           node --input-type=commonjs >> "$GITHUB_OUTPUT" <<'NODE'
           const { name, sha256 } = require('./scripts/cubism-sdk.json');
+          const motion = require('./scripts/motion-sync-sdk.json');
           console.log(`archive=.cache/${name}.zip`);
-          console.log(`cache_key=${name}-${sha256}`);
+          console.log(`motion_archive=.cache/${motion.name}.zip`);
+          console.log(`cache_key=${name}-${sha256}-${motion.sha256}`);
           NODE
 
       - name: Cache Cubism SDK archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: ${{ steps.cubism.outputs.archive }}
+          path: |
+            ${{ steps.cubism.outputs.archive }}
+            ${{ steps.cubism.outputs.motion_archive }}
           key: cubism-web-${{ steps.cubism.outputs.cache_key }}
 
       - name: Install dependencies

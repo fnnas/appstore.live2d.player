@@ -1,4 +1,5 @@
 {
+  "motionSync": "MotionSync",
   "soloPart": "单独显示此部件",
   "viewPartDetails": "查看详情",
   "drawOrder": "绘制顺序",

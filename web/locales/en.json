@@ -1,4 +1,5 @@
 {
+  "motionSync": "MotionSync",
   "soloPart": "Show only this part",
   "viewPartDetails": "View details",
   "drawOrder": "Draw order",

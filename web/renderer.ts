@@ -7,6 +7,7 @@ import { CubismMotion } from '@cubism/motion/cubismmotion';
 import { CubismWebGLOffscreenManager } from '@cubism/rendering/cubismoffscreenmanager';
 import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl';
 import { partBoxPainter, releasePartBoxPainter, type PartBox } from './part-boxes';
+import { prepareMotionSync } from './motion-sync';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -125,6 +126,10 @@ export class PlayerModel extends CubismUserModel {
   physics = true;
   pose = true;
   lipLevel = 0;
+  motionSyncConfig?: ArrayBuffer;
+  motionSyncTime = -1;
+  private motionSyncPlayback?: Awaited<ReturnType<typeof prepareMotionSync>>;
+  private motionSyncGeneration = 0;
   lipIds: ReturnType<typeof id>[] = [];
   readonly parameterEdits = new Map<number, number>();
   readonly partEdits = new Map<number, number>();
@@ -290,6 +295,23 @@ export class PlayerModel extends CubismUserModel {
   get hasBreath() { return Boolean(this.breathParameter); }
   get hasFollow() { return this.parameters.some(Boolean); }
   get hasHitboxes() { return this.hitboxDrawables.length > 0; }
+  get hasMotionSync() { return Boolean(this.motionSyncConfig); }
+
+  async setMotionSyncAudio(blob: Blob, mapping?: string) {
+    if (!this.motionSyncConfig || this.disposed) return;
+    const generation = ++this.motionSyncGeneration;
+    const playback = await prepareMotionSync(this.getModel(), this.motionSyncConfig, blob, mapping,
+      () => generation === this.motionSyncGeneration && !this.disposed);
+    if (generation !== this.motionSyncGeneration || this.disposed) playback.release();
+    else this.motionSyncPlayback = playback;
+  }
+
+  resetMotionSync() {
+    this.motionSyncGeneration++;
+    this.motionSyncPlayback?.release();
+    this.motionSyncPlayback = undefined;
+    this.motionSyncTime = -1;
+  }
   get validHitboxIds() {
     return new Set<string>(this.spec.hitAreas.filter((area: { id: string }) =>
       this.getModel().getDrawableIndex(id(area.id)) >= 0).map((area: { id: string }) => area.id));
@@ -614,7 +636,15 @@ export class PlayerModel extends CubismUserModel {
     this.parameters.forEach((parameter, index) => {
       if (parameter) model.addParameterValueById(parameter, [x * 25, y * 25, x * y * -10, x * 8, x, y][index]);
     });
-    for (const lip of this.lipIds) if (this.lipLevel > 0) model.addParameterValueById(lip, this.lipLevel);
+    let synchronized = false;
+    try {
+      synchronized = this.motionSyncPlayback?.apply(this.motionSyncTime) ?? false;
+    } catch {
+      this.resetMotionSync();
+    }
+    if (!synchronized) {
+      for (const lip of this.lipIds) if (this.lipLevel > 0) model.addParameterValueById(lip, this.lipLevel);
+    }
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
     if (this.physics && this._physics) {
       const values = model.getModel().parameters.values;
@@ -678,6 +708,7 @@ export class PlayerModel extends CubismUserModel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.resetMotionSync();
     this.stopMotion();
     for (const handle of this.textureHandles) this.gl.deleteTexture(handle);
     if (this._moc && !this.getModel()) { this._moc.release(); this._moc = null; }

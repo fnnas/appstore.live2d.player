@@ -1,4 +1,5 @@
 {
+  "motionSync": "MotionSync",
   "soloPart": "Afficher seulement cette pièce",
   "viewPartDetails": "Voir les détails",
   "drawOrder": "Ordre de dessin",

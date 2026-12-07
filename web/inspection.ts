@@ -4,7 +4,7 @@ import type { MessageKey } from './messages';
 type Asset = { id: number; name: string; type: string; required: boolean; bytes?: number; error?: string };
 const kinds: Record<string, MessageKey> = {
   moc: 'resourceGeometry', texture: 'resourceTexture', motion: 'motions', expression: 'expressions',
-  physics: 'physics', pose: 'pose', displayInfo: 'parameterNames', audio: 'resourceAudio'
+  physics: 'physics', pose: 'pose', displayInfo: 'parameterNames', audio: 'resourceAudio', motionSync: 'motionSync'
 };
 
 export function inspectResources(assets: Asset[], explain: (code: string) => Text) {

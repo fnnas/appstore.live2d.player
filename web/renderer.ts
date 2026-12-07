@@ -9,10 +9,61 @@ import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl'
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-const vertexBounds = (model: any) => {
+const framingSampleSize = 64;
+
+function transparentDrawables(model: any, textures: ImageBitmap[]) {
+  const transparent = new Set<number>();
+  const sampled = new Map<string, boolean>();
+  let context: CanvasRenderingContext2D | null | undefined;
+  for (let index = 0; index < model.getDrawableCount(); index++) {
+    const textureIndex = model.getDrawableTextureIndex(index);
+    const texture = textures[textureIndex];
+    const uv = model.getDrawableVertexUvs(index);
+    if (!texture || !uv.length) continue;
+    let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+    for (let i = 0; i < uv.length; i += 2) {
+      u0 = Math.min(u0, uv[i]); u1 = Math.max(u1, uv[i]);
+      v0 = Math.min(v0, uv[i + 1]); v1 = Math.max(v1, uv[i + 1]);
+    }
+    if (![u0, v0, u1, v1].every(Number.isFinite)) continue;
+    // The shader inverts V. Include the adjacent texels used by linear filtering.
+    const left = clamp(Math.floor(u0 * texture.width) - 1, 0, texture.width - 1);
+    const right = clamp(Math.ceil(u1 * texture.width) + 1, left + 1, texture.width);
+    const top = clamp(Math.floor((1 - v1) * texture.height) - 1, 0, texture.height - 1);
+    const bottom = clamp(Math.ceil((1 - v0) * texture.height) + 1, top + 1, texture.height);
+    const width = right - left, height = bottom - top;
+    // Transparent helper meshes often share a tiny patch in the atlas.
+    if (width > framingSampleSize || height > framingSampleSize) continue;
+    const key = `${textureIndex}:${left}:${top}:${width}:${height}`;
+    let empty = sampled.get(key);
+    if (empty === undefined) {
+      if (context === undefined) {
+        const sample = document.createElement('canvas');
+        sample.width = sample.height = framingSampleSize;
+        context = sample.getContext('2d', { willReadFrequently: true });
+      }
+      if (!context) break;
+      context.clearRect(0, 0, width, height);
+      context.drawImage(texture, left, top, width, height, 0, 0, width, height);
+      const rgba = context.getImageData(0, 0, width, height).data;
+      empty = true;
+      for (let i = 3; i < rgba.length; i += 4) {
+        if (rgba[i] === 0) continue;
+        empty = false;
+        break;
+      }
+      sampled.set(key, empty);
+    }
+    if (empty) transparent.add(index);
+  }
+  return transparent;
+}
+
+const vertexBounds = (model: any, transparent: ReadonlySet<number>) => {
   let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
   for (let drawable = 0; drawable < model.getDrawableCount(); drawable++) {
-    if (!model.getDrawableDynamicFlagIsVisible(drawable) || model.getDrawableOpacity(drawable) <= 0) continue;
+    if (transparent.has(drawable) || !model.getDrawableDynamicFlagIsVisible(drawable) ||
+        model.getDrawableOpacity(drawable) <= 0) continue;
     const vertices = model.getDrawableVertices(drawable);
     for (let i = 0; i < vertices.length; i += 2) {
       left = Math.min(left, vertices[i]); right = Math.max(right, vertices[i]);
@@ -54,6 +105,7 @@ export class PlayerModel extends CubismUserModel {
   allowTap = true;
   showHitboxes = false;
   private hitboxDrawables: { index: number; name: string }[] = [];
+  private framingExcluded = new Set<number>();
   blink = true;
   breath = false;
   private breathPhase = 0;
@@ -95,7 +147,8 @@ export class PlayerModel extends CubismUserModel {
     this.partDefaults = Array.from({ length: this.getModel().getPartCount() },
       (_, index) => this.getModel().getPartOpacityByIndex(index));
     this.lipIds = this.spec.lips.map(id);
-    this.bounds = vertexBounds(this.getModel());
+    this.framingExcluded = transparentDrawables(this.getModel(), textures);
+    this.bounds = vertexBounds(this.getModel(), this.framingExcluded);
     if (!(this.bounds.width > 0 && this.bounds.height > 0)) throw new Error('moc-invalid');
     if (this.spec.eyes.length) {
       this._eyeBlink = CubismEyeBlink.create();
@@ -270,7 +323,7 @@ export class PlayerModel extends CubismUserModel {
   reset() {
     this.panX = this.panY = 0;
     this.zoom = 1;
-    this.bounds = vertexBounds(this.getModel());
+    this.bounds = vertexBounds(this.getModel(), this.framingExcluded);
   }
 
   resize() {

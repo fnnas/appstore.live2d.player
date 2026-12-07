@@ -109,6 +109,9 @@ export class PlayerModel extends CubismUserModel {
   showHitboxes = false;
   showPartBoxes = false;
   selectedPart: number | null = null;
+  selectedParameter: number | null = null;
+  soloPart: number | null = null;
+  private physicsParameters = new Map<string, { group: string; input: boolean }[]>();
   private hitboxDrawables: { index: number; name: string }[] = [];
   private framingExcluded = new Set<number>();
   private drawableParts: number[] = [];
@@ -197,7 +200,10 @@ export class PlayerModel extends CubismUserModel {
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
     return [
-      physics && this.optional(physics, buffer => this.loadPhysics(buffer, buffer.byteLength), 'physics'),
+      physics && this.optional(physics, buffer => {
+        this.loadPhysics(buffer, buffer.byteLength);
+        this.indexPhysics(buffer);
+      }, 'physics'),
       pose && this.optional(pose, buffer => this.loadPose(buffer, buffer.byteLength), 'pose')
     ].filter(name => typeof name === 'string');
   }
@@ -299,6 +305,51 @@ export class PlayerModel extends CubismUserModel {
       }
     }
     this.partNames = this.partNames.map(name => names.get(name) ?? name);
+  }
+
+  private indexPhysics(buffer: ArrayBuffer) {
+    const definition = JSON.parse(new TextDecoder().decode(buffer));
+    if (!Array.isArray(definition.PhysicsSettings)) return;
+    const names = new Map<string, string>();
+    if (Array.isArray(definition.Meta?.PhysicsDictionary)) {
+      for (const item of definition.Meta.PhysicsDictionary) {
+        if (typeof item?.Id === 'string' && typeof item.Name === 'string') names.set(item.Id, item.Name);
+      }
+    }
+    for (const setting of definition.PhysicsSettings) {
+      if (typeof setting?.Id !== 'string') continue;
+      const group = names.get(setting.Id) || setting.Id;
+      for (const input of [true, false]) {
+        const mappings = input ? setting.Input : setting.Output;
+        if (!Array.isArray(mappings)) continue;
+        for (const mapping of mappings) {
+          const parameter = input ? mapping?.Source?.Id : mapping?.Destination?.Id;
+          if (typeof parameter !== 'string') continue;
+          const links = this.physicsParameters.get(parameter) ?? [];
+          if (!links.some(link => link.group === group && link.input === input)) links.push({ group, input });
+          this.physicsParameters.set(parameter, links);
+        }
+      }
+    }
+  }
+
+  getParameterInspection(index: number) {
+    const model = this.getModel();
+    const id = String(model.getParameterId(index).getString());
+    return { id, links: this.physicsParameters.get(id) ?? [] };
+  }
+
+  getPartInspection(part: number) {
+    const model = this.getModel();
+    const order = model.getRenderOrders();
+    const masks = model.getDrawableMasks();
+    return this.drawableParts.flatMap((owner, index) => owner === part ? [{
+      id: String(model.getDrawableId(index).getString()),
+      order: order[index],
+      texture: model.getDrawableTextureIndex(index),
+      masks: Array.from(masks[index] ?? [], mask => String(model.getDrawableId(mask).getString())),
+      inverted: model.getDrawableInvertedMaskBit(index)
+    }] : []).sort((left, right) => right.order - left.order);
   }
 
   setForce(axis: 'gravity' | 'wind', direction: 'x' | 'y', value: number) {
@@ -483,7 +534,8 @@ export class PlayerModel extends CubismUserModel {
     const order = model.getRenderOrders();
     const parts = new Map<number, PartBox>();
     for (const [index, part] of this.drawableParts.entries()) {
-      if (part < 0 || this.framingExcluded.has(index) || !model.getDrawableDynamicFlagIsVisible(index) ||
+      if (part < 0 || (this.soloPart !== null && part !== this.soloPart) ||
+          this.framingExcluded.has(index) || !model.getDrawableDynamicFlagIsVisible(index) ||
           model.getDrawableOpacity(index) <= 0 || model.getPartOpacityByIndex(part) <= 0) continue;
       const vertices = model.getDrawableVertices(index);
       if (!vertices.length) continue;
@@ -502,6 +554,7 @@ export class PlayerModel extends CubismUserModel {
     }
     const drawDrawable = renderer.drawDrawable;
     renderer.drawDrawable = (index, framebuffer) => {
+      if (this.soloPart !== null && this.drawableParts[index] !== this.soloPart) return;
       drawDrawable.call(renderer, index, framebuffer);
       const box = parts.get(this.drawableParts[index]);
       if (!box) return;
@@ -607,7 +660,14 @@ export class PlayerModel extends CubismUserModel {
       if ((debug || probePart !== undefined) && this.showPartBoxes && this.opacity > 0) {
         this.drawWithPartBoxes(matrix, probePart);
       }
-      else renderer.drawModel(this.shaders);
+      else if (this.soloPart !== null) {
+        const drawDrawable = renderer.drawDrawable;
+        renderer.drawDrawable = (index, framebuffer) => {
+          if (this.drawableParts[index] === this.soloPart) drawDrawable.call(renderer, index, framebuffer);
+        };
+        try { renderer.drawModel(this.shaders); }
+        finally { renderer.drawDrawable = drawDrawable; }
+      } else renderer.drawModel(this.shaders);
     }
     if (hitboxes && this.showHitboxes && this.visible && this.opacity > 0) {
       this.paintHitboxes(hitboxes, matrix, width, height);

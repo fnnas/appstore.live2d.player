@@ -1,4 +1,13 @@
 {
+  "soloPart": "이 部品만 表示",
+  "viewPartDetails": "細部 보기",
+  "drawOrder": "描畫 順序",
+  "invertedMasks": "反轉 마스크",
+  "clippingMasks": "잘라내기 마스크",
+  "noPartMeshes": "이 部品에는 格子가 없습니다.",
+  "physicsInput": "物理 入力",
+  "physicsOutput": "物理 出力",
+  "noPhysicsLinks": "이 매개變數에 對應하는 物理 設定이 없습니다.",
   "precisePlayback": "精密 再生",
   "previousFrame": "앞 프레임",
   "nextFrame": "다음 프레임",

@@ -1,4 +1,13 @@
 {
+  "soloPart": "Show only this part",
+  "viewPartDetails": "View details",
+  "drawOrder": "Draw order",
+  "invertedMasks": "Inverted masks",
+  "clippingMasks": "Clipping masks",
+  "noPartMeshes": "This part has no meshes.",
+  "physicsInput": "Physics input",
+  "physicsOutput": "Physics output",
+  "noPhysicsLinks": "No physics mappings for this parameter.",
   "precisePlayback": "Precise playback",
   "previousFrame": "Previous frame",
   "nextFrame": "Next frame",

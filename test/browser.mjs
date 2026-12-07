@@ -402,6 +402,8 @@ try {
   await page.locator('#model-tab').click();
   await page.locator('#model-filter').fill('ParamAngleX');
   const angle = page.getByRole('spinbutton', { name: '角度 X 数值', exact: true });
+  await page.locator('button[data-parameter-index][title="ParamAngleX"]').click();
+  assert.match(await page.locator('#field-inspection').textContent(), /ParamAngleX.*物理输入/);
   await angle.fill('25');
   await angle.press('Tab');
   await page.locator('#show-edited').check();
@@ -421,6 +423,14 @@ try {
   await page.locator('#model-filter').fill('Part');
   await page.locator('#follow').evaluate(input => { if (input.checked) input.click(); });
   await page.locator('#pause').evaluate(button => { if (button.getAttribute('aria-pressed') !== 'true') button.click(); });
+  const modelScroll = page.locator('#model-scroll');
+  const modelFilter = page.locator('#model-filter');
+  const filtersBeforeScroll = await modelFilter.boundingBox();
+  await modelScroll.hover();
+  await page.mouse.wheel(0, 220);
+  await page.waitForFunction(() => document.getElementById('model-scroll').scrollTop > 0);
+  assert.equal((await modelFilter.boundingBox()).y, filtersBeforeScroll.y);
+  assert.equal(await page.locator('#model-pane').evaluate(section => section.scrollTop), 0);
   const boxedPreview = await screenshot();
   const withBoxes = await partBoxPixels(boxedPreview);
   assert.ok(withBoxes > withoutBoxes + 20, 'part bounds draw amber frames');
@@ -442,6 +452,24 @@ try {
   await page.mouse.up();
   await selectedPart.waitFor();
   await page.waitForFunction(() => window.testMeshDraws > 0);
+  const partRow = page.locator('.model-field').filter({ has: selectedPart });
+  const partAtTop = async () => {
+    const listBounds = await modelScroll.boundingBox();
+    const rowBounds = await partRow.boundingBox();
+    assert.ok(Math.abs(rowBounds.y - listBounds.y) <= 1, 'the selected part aligns with the list top');
+  };
+  await partAtTop();
+  const partDetails = partRow.locator('.part-details');
+  assert.equal(await page.locator('#model-inspection').isVisible(), false);
+  assert.equal(await partDetails.getAttribute('open'), null);
+  await partRow.getByText('查看详情', { exact: true }).click();
+  await partDetails.locator('p').filter({ hasText: /绘制顺序/ }).first().waitFor();
+  await partAtTop();
+  const solo = partRow.getByRole('button', { name: '单独显示此部件' });
+  await solo.click();
+  assert.equal(await solo.getAttribute('aria-pressed'), 'true');
+  await solo.click();
+  assert.equal(await solo.getAttribute('aria-pressed'), 'false');
   const part = await selectedPart.getAttribute('data-part-index');
   const partButton = page.locator(`button[data-part-index="${part}"]`);
   await partButton.click();

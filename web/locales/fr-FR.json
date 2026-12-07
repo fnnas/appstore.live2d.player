@@ -1,4 +1,13 @@
 {
+  "soloPart": "Afficher seulement cette pièce",
+  "viewPartDetails": "Voir les détails",
+  "drawOrder": "Ordre de dessin",
+  "invertedMasks": "Masques inversés",
+  "clippingMasks": "Masques de découpe",
+  "noPartMeshes": "Cette pièce ne contient aucun maillage.",
+  "physicsInput": "Entrée physique",
+  "physicsOutput": "Sortie physique",
+  "noPhysicsLinks": "Ce paramètre ne possède aucune liaison physique.",
   "precisePlayback": "Lecture précise",
   "previousFrame": "Image précédente",
   "nextFrame": "Image suivante",

@@ -1,4 +1,13 @@
 {
+  "soloPart": "Mostra solo questa parte",
+  "viewPartDetails": "Mostra dettagli",
+  "drawOrder": "Ordine di disegno",
+  "invertedMasks": "Maschere invertite",
+  "clippingMasks": "Maschere di ritaglio",
+  "noPartMeshes": "Questa parte non ha mesh.",
+  "physicsInput": "Ingresso fisico",
+  "physicsOutput": "Uscita fisica",
+  "noPhysicsLinks": "Nessuna associazione fisica per questo parametro.",
   "precisePlayback": "Riproduzione precisa",
   "previousFrame": "Fotogramma precedente",
   "nextFrame": "Fotogramma successivo",

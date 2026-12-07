@@ -1,4 +1,13 @@
 {
+  "soloPart": "Nur dieses Teil anzeigen",
+  "viewPartDetails": "Details anzeigen",
+  "drawOrder": "Zeichenreihenfolge",
+  "invertedMasks": "Invertierte Masken",
+  "clippingMasks": "Schnittmasken",
+  "noPartMeshes": "Dieses Teil hat keine Netze.",
+  "physicsInput": "Physikeingang",
+  "physicsOutput": "Physikausgang",
+  "noPhysicsLinks": "Für diesen Parameter gibt es keine Physikzuordnung.",
   "precisePlayback": "Genau abspielen",
   "previousFrame": "Vorheriges Bild",
   "nextFrame": "Nächstes Bild",

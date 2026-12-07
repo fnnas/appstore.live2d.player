@@ -1,4 +1,13 @@
 {
+  "soloPart": "單獨顯示此部件",
+  "viewPartDetails": "查看詳細資料",
+  "drawOrder": "繪製順序",
+  "invertedMasks": "反向遮罩",
+  "clippingMasks": "裁剪遮罩",
+  "noPartMeshes": "此部件沒有網格。",
+  "physicsInput": "物理輸入",
+  "physicsOutput": "物理輸出",
+  "noPhysicsLinks": "此參數沒有物理對應。",
   "precisePlayback": "精確播放",
   "previousFrame": "上一影格",
   "nextFrame": "下一影格",

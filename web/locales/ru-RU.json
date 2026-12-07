@@ -1,4 +1,13 @@
 {
+  "soloPart": "Показать только эту часть",
+  "viewPartDetails": "Показать подробности",
+  "drawOrder": "Порядок отрисовки",
+  "invertedMasks": "Инвертированные маски",
+  "clippingMasks": "Маски отсечения",
+  "noPartMeshes": "У этой части нет сеток.",
+  "physicsInput": "Вход физики",
+  "physicsOutput": "Выход физики",
+  "noPhysicsLinks": "Для этого параметра нет связей с физикой.",
   "precisePlayback": "Точное воспроизведение",
   "previousFrame": "Предыдущий кадр",
   "nextFrame": "Следующий кадр",

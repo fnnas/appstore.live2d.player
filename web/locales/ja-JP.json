@@ -1,4 +1,13 @@
 {
+  "soloPart": "此の部品のみ表示",
+  "viewPartDetails": "詳細を見る",
+  "drawOrder": "描畫順",
+  "invertedMasks": "反轉マスク",
+  "clippingMasks": "切拔きマスク",
+  "noPartMeshes": "此の部品に網目はありませぬ。",
+  "physicsInput": "物理入力",
+  "physicsOutput": "物理出力",
+  "noPhysicsLinks": "此のパラメータに物理の割當てはありませぬ。",
   "precisePlayback": "精密再生",
   "previousFrame": "前のコマ",
   "nextFrame": "次のコマ",

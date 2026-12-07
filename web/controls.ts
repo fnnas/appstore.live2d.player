@@ -41,6 +41,7 @@ export function createControls({
   let model: PlayerModel | null = null;
   let display: Record<string, Map<string, Label>> = {};
   let visible: VisibleField[] = [];
+  const expandedPartDetails = new WeakMap<PlayerModel, Set<number>>();
   let lastRefresh = -Infinity;
   const workspace = stage.closest<HTMLElement>('.workspace')!;
   let audioContext: AudioContext | null = null;
@@ -280,7 +281,9 @@ export function createControls({
     const assigned = edits(kind);
     visible = [];
     list.replaceChildren();
+    list.style.removeProperty('--part-scroll-tail');
     element('part-box-controls').hidden = kind !== 'parts' || !model?.hasPartBoxes;
+    inspectField();
     if (!model) return;
     const groups = new Map<string, { name: string | undefined; rows: HTMLElement[] }>();
     for (const field of model.getFields(kind)) {
@@ -313,17 +316,29 @@ export function createControls({
   function makeField(kind: Kind, field: Field, name: string) {
     const row = document.createElement('div');
     row.className = 'model-field';
-    const caption = kind === 'parts' ? document.createElement('button') : document.createElement('span');
+    const caption = document.createElement('button');
     caption.className = 'field-caption';
     caption.textContent = name;
     caption.title = field.id;
     if (caption instanceof HTMLButtonElement && model) {
       const owner = model;
       caption.type = 'button';
-      caption.dataset.partIndex = String(field.index);
-      caption.setAttribute('aria-pressed', String(owner.selectedPart === field.index));
+      if (kind === 'parts') caption.dataset.partIndex = String(field.index);
+      else caption.dataset.parameterIndex = String(field.index);
+      const key = kind === 'parts' ? 'selectedPart' : 'selectedParameter';
+      caption.setAttribute('aria-pressed', String(owner[key] === field.index));
       caption.onclick = () => {
-        if (model === owner) selectPart(owner.selectedPart === field.index ? null : field.index);
+        if (model !== owner) return;
+        if (kind === 'parts') {
+          const index = owner.selectedPart === field.index ? null : field.index;
+          selectPart(index);
+          if (index !== null) alignPartRow(row);
+        } else {
+          owner[key] = owner[key] === field.index ? null : field.index;
+          element('model-settings').querySelectorAll<HTMLButtonElement>('button[data-parameter-index]').forEach(option =>
+            option.setAttribute('aria-pressed', String(option.dataset.parameterIndex === String(owner[key]))));
+          inspectField();
+        }
       };
     }
     const range = document.createElement('input');
@@ -359,28 +374,116 @@ export function createControls({
     };
     visible.push({ field, range, number: numeric, reset });
     row.append(caption, range, numeric, reset);
+    if (kind === 'parts' && model) addPartControls(row, model, field.index);
     return row;
+  }
+
+  function addPartControls(row: HTMLElement, owner: PlayerModel, index: number) {
+    const actions = document.createElement('div');
+    actions.className = 'part-actions';
+    const solo = document.createElement('button');
+    solo.type = 'button';
+    solo.dataset.soloPart = String(index);
+    solo.setAttribute('aria-pressed', String(owner.soloPart === index));
+    localize(solo, msg('soloPart'));
+    solo.onclick = () => {
+      if (model !== owner) return;
+      owner.soloPart = owner.soloPart === index ? null : index;
+      if (owner.soloPart !== null) selectPart(index);
+      element('model-settings').querySelectorAll<HTMLButtonElement>('button[data-solo-part]').forEach(option =>
+        option.setAttribute('aria-pressed', String(option.dataset.soloPart === String(owner.soloPart))));
+    };
+    actions.append(solo);
+
+    const details = document.createElement('details');
+    details.className = 'part-details';
+    const summary = document.createElement('summary');
+    localize(summary, msg('viewPartDetails'));
+    const body = document.createElement('div');
+    details.append(summary, body);
+    let opened = expandedPartDetails.get(owner);
+    if (!opened) {
+      opened = new Set<number>();
+      expandedPartDetails.set(owner, opened);
+    }
+    details.open = opened.has(index);
+    const refresh = () => {
+      body.replaceChildren();
+      const meshes = owner.getPartInspection(index);
+      for (const mesh of meshes) {
+        appendInspection(body, () => `${mesh.id} · ${t('drawOrder')} ${mesh.order} · ${t('resourceTexture')} ${mesh.texture}`);
+        if (mesh.masks.length) appendInspection(body, () =>
+          `${t(mesh.inverted ? 'invertedMasks' : 'clippingMasks')} ${mesh.masks.join(', ')}`);
+      }
+      if (!meshes.length) appendInspection(body, msg('noPartMeshes'));
+    };
+    if (details.open) refresh();
+    details.ontoggle = () => {
+      if (!details.isConnected) return;
+      if (details.open) {
+        opened.add(index);
+        refresh();
+      } else opened.delete(index);
+    };
+    row.append(actions, details);
+  }
+
+  function appendInspection(body: HTMLElement, text: Text) {
+    const row = document.createElement('p');
+    localize(row, text);
+    body.append(row);
+  }
+
+  function alignPartRow(row: HTMLElement) {
+    const scroller = element('model-scroll');
+    const list = element('model-settings');
+    // Add enough scrollable space for rows near the end to align at the top.
+    list.style.removeProperty('--part-scroll-tail');
+    const top = Math.max(0, scroller.scrollTop + row.getBoundingClientRect().top - scroller.getBoundingClientRect().top);
+    const tail = Math.ceil(top + scroller.clientHeight - scroller.scrollHeight);
+    if (tail > 0) list.style.setProperty('--part-scroll-tail', `${tail}px`);
+    scroller.scrollTop = top;
   }
 
   function selectPart(index: number | null, reveal = false) {
     if (!model) return;
     model.selectedPart = index;
-    if (reveal && !element('panel').hidden) {
+    const showSelection = reveal && !element('panel').hidden;
+    if (showSelection && (fieldsKind() !== 'parts' || element('model-pane').hidden)) {
       select('model-kind').value = 'parts';
-      input('model-filter').value = '';
-      input('show-edited').checked = false;
       setTab('model');
     }
-    const options = element('model-settings').querySelectorAll<HTMLButtonElement>('button[data-part-index]');
+    const list = element('model-settings');
+    if (showSelection && index !== null && !list.querySelector(`button[data-part-index="${index}"]`)) {
+      input('model-filter').value = '';
+      input('show-edited').checked = false;
+      showFields();
+    }
+    const options = list.querySelectorAll<HTMLButtonElement>('button[data-part-index]');
     for (const option of options) {
       const selected = option.dataset.partIndex === String(index);
       option.setAttribute('aria-pressed', String(selected));
-      if (selected && reveal && !element('panel').hidden) {
+      if (selected && showSelection) {
         const group = option.closest('details');
+        const row = option.closest<HTMLElement>('.model-field');
         if (group) group.open = true;
-        option.scrollIntoView({ block: 'nearest' });
+        if (row) alignPartRow(row);
       }
     }
+    inspectField();
+  }
+
+  function inspectField() {
+    const summary = element('model-inspection'), body = element('field-inspection');
+    const parts = fieldsKind() === 'parts';
+    const index = model?.selectedParameter;
+    summary.hidden = parts || index == null;
+    body.replaceChildren();
+    if (!model || parts || index == null) return;
+    const parameter = model.getParameterInspection(index);
+    appendInspection(body, parameter.id);
+    for (const link of parameter.links) appendInspection(body, () => `${link.group} · ${t(link.input ? 'physicsInput' : 'physicsOutput')}`);
+    if (!parameter.links.length) appendInspection(body, msg('noPhysicsLinks'));
   }
 
   function refreshFields() {

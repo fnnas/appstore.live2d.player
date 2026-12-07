@@ -219,6 +219,17 @@ canvas.dragging { cursor: grabbing; }
 .control-note { margin: 0 0 5px; color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .force-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 8px 0; }
 .force-grid input { width: 100%; }
+#model-pane { display: flex; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.model-filters { flex: 0 0 auto; }
+#model-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+#model-settings { padding-bottom: calc(10px + var(--part-scroll-tail, 0px)); }
 .model-filters small { color: var(--muted); }
 .model-filter-row { flex-wrap: nowrap; }
 .model-filter-row input { flex: 1; min-width: 0; }
@@ -233,6 +244,11 @@ canvas.dragging { cursor: grabbing; }
 .field-caption { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-field button.field-caption { width: 100%; min-width: 0; text-align: start; padding: 3px 6px; }
 .model-field input { width: 100%; min-width: 0; }
+.part-actions, .part-details { grid-column: 1 / -1; min-width: 0; }
+.part-actions { display: flex; }
+.items .part-actions button { width: auto; margin-bottom: 0; }
+.part-details summary { cursor: pointer; padding-block: 4px; }
+.part-details p { margin: 4px 0; overflow-wrap: anywhere; }
 .inspect-row { display: grid; gap: 3px; padding: 6px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .inspect-row small { color: var(--muted); }
 #precise-playback input[type='number'] { width: 65px; }

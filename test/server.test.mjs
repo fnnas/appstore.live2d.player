@@ -173,7 +173,7 @@ test('Linux file reads work through search-only parents and reject symlinks', { 
   }
 });
 
-test('saving a remote model checks the selected directory and creates a reopenable copy', {
+test('saving a remote model reuses cached assets and checks access to the selected directory', {
   skip: process.platform !== 'linux'
 }, async t => {
   const temp = await mkdtemp(path.join(os.tmpdir(), 'live2d-save-'));
@@ -192,6 +192,8 @@ test('saving a remote model checks the selected directory and creates a reopenab
     : path.map(file => ({ path: file, readable: true, writable }));
   const modelUrl = 'https://assets.example/demo.model3.json';
   const textureUrl = 'https://cdn.example/sheet.png?v=1';
+  const secondTextureUrl = 'https://assets.example/sheet.png?v=2';
+  const mocUrl = 'https://assets.example/pack/demo.moc3';
   const data = {
     Version: 3, HitAreas: [{ Name: 'Face', Id: 'HitArea' }],
     Groups: [{ Name: 'EyeBlink', Target: 'Parameter', Ids: ['ParamEyeLOpen'] }],
@@ -203,10 +205,11 @@ test('saving a remote model checks the selected directory and creates a reopenab
     }
   };
   let missing = false;
+  let offline = false;
   const requests = [];
   const remote = async url => {
     requests.push(url);
-    if (missing && url === textureUrl) throw new PlayerError('remote-fetch', 502);
+    if (offline || (missing && url === secondTextureUrl)) throw new PlayerError('remote-fetch', 502);
     return { url, data: Buffer.from(url === modelUrl ? JSON.stringify(data) : url) };
   };
   const server = createPlayerServer({ api, files, remote, now: () => now });
@@ -232,9 +235,21 @@ test('saving a remote model checks the selected directory and creates a reopenab
   writable = true;
   assert.equal((await save(`${folder}/link`)).status, 404);
   assert.deepEqual(await readdir(path.join(temp, 'vol1', 'other')), []);
+  const requestAsset = (id, uid = 1000, admin = true) => fetch(`${base}preview/${preview.id}/asset/${id}`, {
+    headers: { 'x-trim-userid': String(uid), 'x-trim-isadmin': String(admin) }
+  });
+  assert.equal(await (await requestAsset(preview.model.moc)).text(), mocUrl);
+  const [left, right] = await Promise.all([
+    requestAsset(preview.model.textures[0]), requestAsset(preview.model.textures[0])
+  ]);
+  assert.deepEqual(await Promise.all([left.text(), right.text()]), [textureUrl, textureUrl]);
+  assert.equal((await requestAsset(preview.model.moc, 2000)).status, 404);
+  assert.equal((await requestAsset(preview.model.moc, 1000, false)).status, 403);
+  assert.deepEqual(requests, [modelUrl, mocUrl, textureUrl]);
 
   missing = true;
   assert.equal((await save()).status, 502);
+  assert.deepEqual(requests, [modelUrl, mocUrl, textureUrl, secondTextureUrl]);
   assert.deepEqual((await readdir(target)).sort(), ['demo', 'link']);
   missing = false;
   const result = await save();
@@ -252,15 +267,19 @@ test('saving a remote model checks the selected directory and creates a reopenab
   assert.deepEqual(copied.model.eyes, ['ParamEyeLOpen']);
   assert.equal(copied.model.motions[0].entries[0].fadeIn, 0);
   assert.deepEqual(await Promise.all(copied.assets.map(asset => files.read(asset.file, 1000).then(String))), [
-    'https://assets.example/pack/demo.moc3', textureUrl, 'https://assets.example/sheet.png?v=2',
+    mocUrl, textureUrl, secondTextureUrl,
     'https://assets.example/happy.exp3.json', 'https://assets.example/stare.motion3.json', 'https://assets.example/voice.ogg'
   ]);
   const reopened = await (await post('preview', { path: saved })).json();
   assert.deepEqual(reopened.warnings, []);
   assert.equal((await post(`preview/${reopened.id}/save`, { path: folder })).status, 404);
-  assert.equal((await (await save()).json()).path, `${folder}/demo (3)/demo.model3.json`);
+  const requestsAfterSave = [...requests];
+  offline = true;
   data.HitAreas = [];
-  assert.equal((await (await save()).json()).error, 'file-changed');
+  const offlineResult = await (await save()).json();
+  assert.equal(offlineResult.path, `${folder}/demo (3)/demo.model3.json`);
+  assert.deepEqual(await files.read(offlineResult.path, 10_000), savedData);
+  assert.deepEqual(requests, requestsAfterSave);
   now = 31 * 60_000;
   assert.equal((await (await save()).json()).error, 'expired');
 });

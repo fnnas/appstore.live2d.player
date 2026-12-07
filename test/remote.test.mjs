@@ -3,8 +3,25 @@ import http from 'node:http';
 import { once } from 'node:events';
 import test from 'node:test';
 import { prefix } from '../app/access.mjs';
+import { createRemoteCache } from '../app/remote-cache.mjs';
 import { createRemoteReader, curlGet, resolveRemote, remoteUrl } from '../app/remote.mjs';
 import { createPlayerServer } from '../app/server.mjs';
+
+test('remote preview caches isolate sessions and release their storage budget', async t => {
+  const newCache = createRemoteCache({ maximum: 4 });
+  const first = newCache();
+  const second = newCache();
+  t.after(async () => Promise.all([first.close(), second.close()]));
+  const data = Buffer.from('abcd');
+  await first.remember(0, data);
+  await second.remember(0, data);
+  assert.deepEqual(await first.read(0), data);
+  assert.equal(await second.read(0), undefined);
+  await first.close();
+  assert.equal(await first.read(0), undefined);
+  await second.remember(0, data);
+  assert.deepEqual(await second.read(0), data);
+});
 
 test('URL parsing handles redirects, relative assets and encoded paths', () => {
   const base = 'https://models.example/folder/model.model3.json?cache=1';

@@ -13,10 +13,12 @@ import {
 } from './access.mjs';
 import { manifestLimit, parseModel } from './model.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
+import { createRemoteCache } from './remote-cache.mjs';
 
 const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const duration = 30 * 60 * 1000;
 const maxModelBytes = 512 * 1024 * 1024;
+const manifestKey = 'manifest';
 const digest = data => createHash('sha256').update(data).digest('hex');
 const staticFiles = new Map([
   ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
@@ -77,23 +79,45 @@ async function input(req) {
 }
 
 export function createPlayerServer({
-  api, files = linuxFiles(), remote = createRemoteReader(), root = publicDir, now = Date.now
+  api, files = linuxFiles(), remote = createRemoteReader(), root = publicDir, now = Date.now, cache
 } = {}) {
   const sessions = new Map();
   const busy = new Map();
   const saving = new Set();
+  const newCache = createRemoteCache(cache);
   let remoteTransfers = 0;
 
+  function dropSession(id) {
+    const session = sessions.get(id);
+    sessions.delete(id);
+    session.dropped = true;
+    if (!session.active) void session.network?.cache.close();
+  }
+
+  function expireSessions() {
+    for (const [id, entry] of sessions) {
+      if (entry.until <= now()) dropSession(id);
+    }
+  }
+
+  async function useSession(session, operation) {
+    session.active++;
+    try { return await operation(); }
+    finally {
+      if (--session.active === 0 && session.dropped) await session.network?.cache.close();
+    }
+  }
+
   function openSession(uid, file, resources, network = null) {
+    expireSessions();
     const own = [];
     for (const [id, entry] of sessions) {
-      if (entry.until <= now()) sessions.delete(id);
-      else if (entry.uid === uid) own.push(id);
+      if (entry.uid === uid) own.push(id);
     }
-    if (own.length >= 16) sessions.delete(own[0]);
-    if (sessions.size >= 256) sessions.delete(sessions.keys().next().value);
+    if (own.length >= 16) dropSession(own[0]);
+    if (sessions.size >= 256) dropSession(sessions.keys().next().value);
     const id = randomUUID();
-    sessions.set(id, { uid, file, resources, network, until: now() + duration });
+    sessions.set(id, { uid, file, resources, network, until: now() + duration, active: 0 });
     return id;
   }
 
@@ -101,13 +125,13 @@ export function createPlayerServer({
     const session = sessions.get(id);
     if (!session || session.uid !== uid) throw new PlayerError('not-found', 404);
     if (session.until <= now()) {
-      sessions.delete(id);
+      dropSession(id);
       throw new PlayerError('expired', 410);
     }
     return session;
   }
 
-  async function download(response, url, limit, privateOrigin, consume = result => result) {
+  async function remoteTransfer(response, operation) {
     if (remoteTransfers >= 4) throw new PlayerError('busy', 429);
     const abort = new AbortController();
     const cancel = () => abort.abort();
@@ -115,13 +139,18 @@ export function createPlayerServer({
     response.once('close', cancel);
     remoteTransfers++;
     try {
-      const result = await remote(url, limit, { clientSignal: abort.signal, privateOrigin });
       abort.signal.throwIfAborted();
-      return await consume(result);
+      return await operation(abort.signal);
     } finally {
       remoteTransfers--;
       response.off('close', cancel);
     }
+  }
+
+  async function fetchRemote(url, limit, privateOrigin, signal) {
+    const result = await remote(url, limit, { clientSignal: signal, privateOrigin });
+    signal.throwIfAborted();
+    return result;
   }
 
   async function previewRemote(uid, request, response, body) {
@@ -130,13 +159,47 @@ export function createPlayerServer({
     if (privateOrigin && request.headers['x-trim-isadmin'] !== 'true') {
       throw new PlayerError('remote-admin', 403);
     }
-    const result = await download(response, url.href, manifestLimit, privateOrigin);
+    const result = await remoteTransfer(response, signal => fetchRemote(url.href, manifestLimit, privateOrigin, signal));
     const { assets, model } = parseModel(result.data, result.url, {
       resolve: resolveRemote, filename: remoteName(result.url)
     });
     const resources = new Map(assets.map(asset => [asset.id, asset]));
-    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data), sizes: new Map(), bytes: 0 };
+    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data),
+      sizes: new Map(), bytes: 0, cache: newCache(), pending: new Map() };
+    await network.cache.remember(manifestKey, result.data);
+    if (response.destroyed) {
+      await network.cache.close();
+      throw new PlayerError('remote-fetch', 502);
+    }
     return { id: openSession(uid, null, resources, network), model, warnings: [] };
+  }
+
+  // Both playback and saving use the original bytes for each resource in this session.
+  async function remoteBytes(res, network, asset, consume) {
+    return remoteTransfer(res, async signal => {
+      for (;;) {
+        const cached = await network.cache.read(asset.id);
+        signal.throwIfAborted();
+        if (cached) return consume(cached);
+        const pending = network.pending.get(asset.id);
+        if (!pending) break;
+        await pending.catch(() => {});
+      }
+      const pending = fetchRemote(asset.file, asset.maximum, network.privateOrigin, signal).then(async ({ data }) => {
+        const total = network.bytes - (network.sizes.get(asset.id) ?? 0) + data.length;
+        if (total > maxModelBytes) throw new PlayerError('too-large', 413);
+        network.sizes.set(asset.id, data.length);
+        network.bytes = total;
+        await network.cache.remember(asset.id, data);
+        return data;
+      });
+      network.pending.set(asset.id, pending);
+      let data;
+      try { data = await pending; }
+      finally { network.pending.delete(asset.id); }
+      signal.throwIfAborted();
+      return consume(data);
+    });
   }
 
   async function saveRemote(uid, req, res, session, folder) {
@@ -146,7 +209,10 @@ export function createPlayerServer({
     saving.add(uid);
     try {
       await requireWritableFolder(api, uid, folder);
-      const { data } = await download(res, manifestUrl, manifestLimit, privateOrigin);
+      const data = await remoteTransfer(res, async signal => {
+        const cached = await session.network.cache.read(manifestKey);
+        return cached ?? (await fetchRemote(manifestUrl, manifestLimit, privateOrigin, signal)).data;
+      });
       if (digest(data) !== manifestHash) throw new PlayerError('file-changed', 409);
       const { copy } = parseModel(data, manifestUrl, {
         resolve: resolveRemote, filename: remoteName(manifestUrl), copy: true
@@ -157,7 +223,7 @@ export function createPlayerServer({
       const savedPath = await files.saveModel(folder, copy.name, async write => {
         for (const asset of copy.assets) {
           try {
-            await download(res, asset.file, asset.maximum, privateOrigin, async ({ data }) => {
+            await remoteBytes(res, session.network, asset, async data => {
               bytes += data.length;
               if (bytes > maxModelBytes) throw new PlayerError('too-large', 413);
               await write(asset.output, data);
@@ -188,12 +254,7 @@ export function createPlayerServer({
       throw new PlayerError('remote-admin', 403);
     }
     try {
-      await download(res, asset.file, asset.maximum, session.network.privateOrigin, async ({ data }) => {
-        const sizes = session.network.sizes;
-        const total = session.network.bytes - (sizes.get(asset.id) ?? 0) + data.length;
-        if (total > maxModelBytes) throw new PlayerError('too-large', 413);
-        sizes.set(asset.id, data.length);
-        session.network.bytes = total;
+      await remoteBytes(res, session.network, asset, async data => {
         res.setTimeout(18000, () => res.destroy());
         // A slow client still holds the downloaded buffer in memory.
         await sendAsset(req, res, asset, data.length, () => Readable.from([data]));
@@ -263,7 +324,7 @@ export function createPlayerServer({
     return { id: openSession(uid, file, resources), model, warnings };
   }
 
-  return http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
+  const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     res.setHeader('cache-control', 'no-store');
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -330,13 +391,13 @@ export function createPlayerServer({
         const body = await input(req);
         const session = ownSession(saveRoute[1], uid);
         if (!session.network) throw new PlayerError('not-found', 404);
-        json(res, 200, await saveRemote(uid, req, res, session, nasPath(body?.path)));
+        json(res, 200, await useSession(session, () => saveRemote(uid, req, res, session, nasPath(body?.path))));
         return;
       }
       if (req.method === 'DELETE' && leaseRoute) {
         if (req.headers['sec-fetch-site'] === 'cross-site') throw new PlayerError('bad-request');
         const session = sessions.get(leaseRoute[1]);
-        if (session?.uid === uid) sessions.delete(leaseRoute[1]);
+        if (session?.uid === uid) dropSession(leaseRoute[1]);
         res.writeHead(204).end();
         return;
       }
@@ -345,7 +406,7 @@ export function createPlayerServer({
         const asset = session.resources.get(Number(assetRoute[2]));
         if (!asset) throw new PlayerError('not-found', 404);
         if (session.network) {
-          await remoteAsset(req, res, session, asset);
+          await useSession(session, () => remoteAsset(req, res, session, asset));
           return;
         }
         const check = await permission(api, uid, session.file, asset.file);
@@ -372,13 +433,19 @@ export function createPlayerServer({
       }
     }
   });
+  const expiry = setInterval(expireSessions, 60_000).unref();
+  server.once('close', () => {
+    clearInterval(expiry);
+    for (const id of sessions.keys()) dropSession(id);
+  });
+  return server;
 }
 
 async function main() {
   const socket = process.env.LIVE2D_SOCKET;
   const token = process.env.TRIM_API_TOKEN;
   if (!socket || !path.isAbsolute(socket) || !token) throw Error('Missing absolute system socket path or API token');
-  const server = createPlayerServer({ api: fnosApi(token) });
+  const server = createPlayerServer({ api: fnosApi(token), cache: { parent: process.env.TRIM_PKGVAR } });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(socket, resolve);

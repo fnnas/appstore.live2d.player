@@ -8,6 +8,7 @@ import type { MessageKey } from './messages';
 const ui = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = ui<HTMLCanvasElement>('canvas');
 const hitboxOverlay = ui<HTMLCanvasElement>('hitbox-overlay');
+const comparisonCanvas = ui<HTMLCanvasElement>('comparison-canvas');
 const browser = ui<HTMLDialogElement>('browser');
 class RequestError extends Error {
   constructor(code: string, readonly detail?: string) { super(code); }
@@ -53,6 +54,8 @@ let loadFolder: AbortController | null = null;
 let panelOpen = false;
 let graphicsLost = false;
 let pointerMode: 'pan' | 'part' = 'pan';
+const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; paused: boolean; speed: number }>();
+const comparing = () => compareSaved.size === 2;
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
   selectIdle: () => playIdle(),
@@ -67,10 +70,71 @@ const panelControls = createControls({
 });
 
 function paintScene(delta: number, debug = true, probe?: { model: PlayerModel; part: number }) {
+  if (comparing() && !probe) {
+    const left = cast[0].model, right = cast[1].model;
+    const leader = selected?.model;
+    if (leader && ui<HTMLInputElement>('compare-synchronized').checked && delta > 0) {
+      const other = leader === left ? right : left;
+      other.zoom = leader.zoom;
+      other.panX = leader.panX;
+      other.panY = leader.panY;
+      if (leader.track && other.track) {
+        other.track.time = Math.min(leader.track.time, other.track.duration);
+        other.paused = leader.paused || leader.track.time >= other.track.duration;
+        other.speed = leader.speed;
+      }
+    }
+    left.resize();
+    const { width, height } = canvas;
+    if (comparisonCanvas.width !== width) comparisonCanvas.width = width;
+    if (comparisonCanvas.height !== height) comparisonCanvas.height = height;
+    const context = comparisonCanvas.getContext('2d')!;
+    const half = Math.floor(width / 2);
+    context.clearRect(0, 0, width, height);
+    if (half > 0) {
+      for (const [index, model] of [left, right].entries()) {
+        drawScene([model], delta, hitboxOverlay, debug, undefined, .5);
+        const sourceLeft = Math.floor((width - half) / 2);
+        context.drawImage(canvas, sourceLeft, 0, half, height, index * half, 0, half, height);
+        if (!hitboxOverlay.hidden) {
+          context.drawImage(hitboxOverlay, sourceLeft, 0, half, height, index * half, 0, half, height);
+        }
+      }
+    }
+    return comparisonCanvas;
+  }
   drawScene(cast.map(actor => actor.model), delta, hitboxOverlay, debug, probe);
+  return canvas;
+}
+
+function setComparison(active: boolean) {
+  if (active && cast.length !== 2) return;
+  if (active && !comparing()) {
+    for (const actor of cast) {
+      const { zoom, panX, panY, paused, speed } = actor.model;
+      compareSaved.set(actor, { zoom, panX, panY, paused, speed });
+      actor.model.zoom = 1;
+      actor.model.panX = actor.model.panY = 0;
+    }
+  } else if (!active && comparing()) {
+    for (const [actor, state] of compareSaved) Object.assign(actor.model, state);
+    compareSaved.clear();
+  }
+  comparisonCanvas.hidden = !active;
+  ui('comparison-labels').hidden = !active;
+  ui('compare-link').hidden = !active;
+  ui('stage').toggleAttribute('data-comparing', active);
+  ui('compare-models').setAttribute('aria-pressed', String(active));
 }
 
 function renderRoster() {
+  if (comparing() && cast.length !== 2) setComparison(false);
+  ui('compare-models').hidden = cast.length !== 2;
+  if (comparing()) {
+    ui('comparison-labels').querySelectorAll('span').forEach((label, index) => {
+      label.textContent = cast[index].label;
+    });
+  }
   const actors = ui('scene-cast');
   actors.replaceChildren();
   for (const actor of cast) {
@@ -122,6 +186,7 @@ function selectActor(actor: Actor | null) {
 }
 
 function releaseActor(actor: Actor) {
+  if (compareSaved.has(actor)) setComparison(false);
   actor.lease.abort();
   panelControls.resetAudio(actor.model);
   actor.model.dispose();
@@ -202,6 +267,7 @@ function stop() {
   cancelAnimationFrame(frame);
   previous = 0;
   pointers.clear();
+  pointerSide = undefined;
   canvas.classList.remove('dragging');
   const gl = cast[0]?.model.gl;
   for (const actor of cast.splice(0)) releaseActor(actor);
@@ -651,9 +717,12 @@ type PartTarget = { actor: Actor; part: number };
 const pointers = new Map<number, Point>();
 let first: Point | null;
 let startedAt = 0, moved = false;
+let pointerSide: number | undefined;
+const comparisonSide = (event: MouseEvent) => event.clientX < canvas.getBoundingClientRect().left + canvas.clientWidth / 2 ? 0 : 1;
 const point = (event: MouseEvent): Point => {
   const rect = canvas.getBoundingClientRect();
-  return { x: event.clientX - rect.left - rect.width / 2, y: event.clientY - rect.top - rect.height / 2 };
+  const center = comparing() ? (pointerSide ?? comparisonSide(event)) * .5 + .25 : .5;
+  return { x: event.clientX - rect.left - rect.width * center, y: event.clientY - rect.top - rect.height / 2 };
 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -670,6 +739,7 @@ function setPointerMode(mode: typeof pointerMode) {
     if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
   }
   pointers.clear();
+  pointerSide = undefined;
   canvas.classList.remove('dragging');
   canvas.dataset.pointerMode = mode;
   localize(canvas, msg(mode === 'part' ? 'pointerPartHelp' : 'canvasHelp'), 'aria-label');
@@ -680,7 +750,9 @@ function setPointerMode(mode: typeof pointerMode) {
 }
 
 function findPartBox(point: Point): PartTarget | undefined {
-  const candidates = cast.slice().reverse().flatMap(actor =>
+  const comparisonActor = comparing() ? selected : null;
+  const scope = comparisonActor ? [comparisonActor] : cast;
+  const candidates = scope.slice().reverse().flatMap(actor =>
     actor.model.partBoxHits(point.x, point.y).map(hit => ({ actor, ...hit })));
   if (!candidates.length) return;
   const fallback = candidates.reduce((nearest, candidate) =>
@@ -700,13 +772,17 @@ function findPartBox(point: Point): PartTarget | undefined {
   const sample = new Uint8Array(clean.length);
   let nearest: typeof candidates[number] | undefined;
   let nearestDistance = Infinity;
+  function paintProbe(probe?: { model: PlayerModel; part: number }) {
+    if (comparisonActor) drawScene([comparisonActor.model], 0, hitboxOverlay, true, probe, .5);
+    else paintScene(0, true, probe);
+  }
   try {
     // Recolor one frame at a time in the normal draw order. Later meshes and
     // labels can cover the recolored pixels, exactly as in the visible scene.
-    paintScene(0);
+    paintProbe();
     gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, clean);
     for (const { actor, part } of candidates) {
-      paintScene(0, true, { model: actor.model, part });
+      paintProbe({ model: actor.model, part });
       gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, sample);
       for (let offset = 0; offset < sample.length; offset += 4) {
         if (Math.abs(sample[offset] - clean[offset]) <= 18 && Math.abs(sample[offset + 1] - clean[offset + 1]) <= 18 &&
@@ -737,14 +813,20 @@ function selectPartTarget(target: PartTarget) {
 
 canvas.addEventListener('pointerdown', event => {
   if (!renderer || event.button !== 0 || pointers.size >= 2) return;
+  if (!pointers.size && comparing()) {
+    pointerSide = comparisonSide(event);
+    if (selected !== cast[pointerSide]) selectActor(cast[pointerSide]);
+  }
   const p = point(event);
   if (pointerMode === 'part') {
+    // Refresh the boxes in case this click activated the other comparison pane.
     paintScene(0);
     const target = findPartBox(p);
     if (target) selectPartTarget(target);
+    pointerSide = undefined;
     return;
   }
-  if (!pointers.size && cast.length > 1) {
+  if (!pointers.size && cast.length > 1 && !comparing()) {
     const target = cast.findLast(actor => actor.model.containsPoint(p.x, p.y));
     if (!target && !renderer.visible) return;
     if (target && target !== selected) selectActor(target);
@@ -776,9 +858,10 @@ canvas.addEventListener('pointermove', event => {
 });
 function endPointer(event: PointerEvent) {
   if (!pointers.delete(event.pointerId) || pointers.size) return;
+  const p = point(event);
+  pointerSide = undefined;
   canvas.classList.remove('dragging');
   if (!renderer || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
-  const p = point(event);
   const area = renderer.hit(p.x, p.y);
   if (!area) return;
   const clean = (value: string) => value.toLowerCase().replace(/[\s_-]/g, '');
@@ -791,6 +874,7 @@ canvas.addEventListener('pointerleave', () => renderer?.lookAt(renderer.panX, re
 canvas.addEventListener('wheel', event => {
   if (!renderer) return;
   event.preventDefault();
+  if (!pointers.size && comparing() && selected !== cast[comparisonSide(event)]) selectActor(cast[comparisonSide(event)]);
   const p = point(event);
   const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1);
   renderer.zoomAt(p.x, p.y, Math.exp(Math.max(-3, Math.min(3, -delta * .0015))));
@@ -830,6 +914,10 @@ function browse(mode: OpenMode, source: 'nas' | 'url' = 'nas') {
 }
 ui('open').onclick = () => browse('replace');
 ui('append-model').onclick = () => browse('append');
+ui('compare-models').onclick = () => {
+  setComparison(!comparing());
+  renderRoster();
+};
 const motionFile = ui<HTMLInputElement>('motion-file');
 ui('open-motion-file').onclick = () => motionFile.click();
 motionFile.onchange = async () => {

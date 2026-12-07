@@ -602,11 +602,12 @@ export class PlayerModel extends CubismUserModel {
     finally { renderer.drawDrawable = drawDrawable; }
   }
 
-  draw(delta: number, layered = false, hitboxes?: CanvasRenderingContext2D, debug = true, probePart?: number) {
+  draw(delta: number, layered = false, hitboxes?: CanvasRenderingContext2D, debug = true, probePart?: number,
+    fitRatio = 1) {
     const { gl, canvas, bounds } = this;
     this.resize();
     const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
-    this.scale = Math.min(width / bounds.width, height / bounds.height) * .82 * this.zoom;
+    this.scale = Math.min(width * fitRatio / bounds.width, height / bounds.height) * .82 * this.zoom;
     const sx = 2 * this.scale / width, sy = 2 * this.scale / height;
     const matrix = new CubismMatrix44();
     const angle = this.rotation * Math.PI / 180;
@@ -724,8 +725,8 @@ export class PlayerModel extends CubismUserModel {
 }
 
 export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCanvasElement, debug = true,
-  probe?: { model: PlayerModel; part: number }) {
-  const showHitboxes = models.some(model => model.showHitboxes && model.visible && model.opacity > 0);
+  probe?: { model: PlayerModel; part: number }, fitRatio = 1) {
+  const showHitboxes = debug && models.some(model => model.showHitboxes && model.visible && model.opacity > 0);
   overlay.hidden = !showHitboxes;
   const first = models[0];
   if (!first) return;
@@ -747,7 +748,7 @@ export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCan
   offscreen.beginFrameProcess(gl);
   try {
     for (const model of models) model.draw(delta, true, hitboxes ?? undefined, debug,
-      probe?.model === model ? probe.part : undefined);
+      probe?.model === model ? probe.part : undefined, fitRatio);
   } finally {
     offscreen.endFrameProcess(gl);
   }

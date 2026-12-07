@@ -1,4 +1,6 @@
 {
+  "compareModels": "A/B 比較",
+  "compareSync": "視點と再生の同期",
   "loadDiagnostics": "讀込みの診斷",
   "manifestTime": "目錄と權限の確認",
   "assetRequestTime": "要求と受信",

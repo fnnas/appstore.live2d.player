@@ -1,4 +1,6 @@
 {
+  "compareModels": "A/B 對照",
+  "compareSync": "視點과 再生 同期",
   "loadDiagnostics": "불러오기 診斷",
   "manifestTime": "目錄 및 權限 確認",
   "assetRequestTime": "要請 및 受信",

@@ -36,7 +36,7 @@ export function createControls({
   clearMotionSelection: () => void;
   stage: HTMLElement;
   canvas: HTMLCanvasElement;
-  paintScene: () => void;
+  paintScene: () => HTMLCanvasElement;
   sceneSize: () => number;
 }) {
   let model: PlayerModel | null = null;
@@ -279,12 +279,12 @@ export function createControls({
     image.height = canvas.height;
     const context = image.getContext('2d');
     if (!context) return;
-    paintScene();
+    const source = paintScene();
     if (stage.dataset.background !== 'transparent') {
       context.fillStyle = getComputedStyle(stage).backgroundColor;
       context.fillRect(0, 0, image.width, image.height);
     }
-    context.drawImage(canvas, 0, 0);
+    context.drawImage(source, 0, 0);
     const name = String(sceneSize() > 1 ? t('sceneFilename') : model?.spec.name || 'Live2D').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
     image.toBlob(blob => {
       if (!blob) { toast(msg('exportFailed')); return; }

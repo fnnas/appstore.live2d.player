@@ -1,4 +1,6 @@
 {
+  "compareModels": "A/B comparison",
+  "compareSync": "Link view and playback",
   "loadDiagnostics": "Load diagnostics",
   "manifestTime": "Manifest and access check",
   "assetRequestTime": "Request and receive",

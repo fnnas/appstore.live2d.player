@@ -1,4 +1,6 @@
 {
+  "compareModels": "A/B 对照",
+  "compareSync": "同步视角和播放",
   "loadDiagnostics": "加载诊断",
   "manifestTime": "清单与权限检查",
   "assetRequestTime": "请求与接收",

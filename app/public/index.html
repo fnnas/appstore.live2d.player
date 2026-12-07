@@ -29,6 +29,8 @@
       <section id="stage" class="stage" data-i18n-aria-label="preview">
         <canvas id="canvas" tabindex="0" data-i18n-aria-label="canvasHelp"></canvas>
         <canvas id="hitbox-overlay" aria-hidden="true" hidden></canvas>
+        <canvas id="comparison-canvas" aria-hidden="true" hidden></canvas>
+        <div id="comparison-labels" hidden><span></span><span></span></div>
         <div id="empty" class="empty">
           <div class="empty-mark"><img src="/app/appstore-live2d-player/icon.png" alt="" width="54" height="54"></div>
           <strong id="empty-title" data-i18n="openLive2d"></strong>
@@ -203,6 +205,8 @@
     <section id="scene-dock" data-i18n-aria-label="sceneCharacters" hidden>
       <div id="scene-cast" role="group" data-i18n-aria-label="selectCharacter"></div>
       <div class="scene-actions">
+        <button id="compare-models" type="button" aria-pressed="false" data-i18n="compareModels" hidden></button>
+        <label id="compare-link" hidden><input id="compare-synchronized" type="checkbox" checked><span data-i18n="compareSync"></span></label>
         <button id="send-back" type="button" data-i18n-title="sendBack" data-i18n-aria-label="sendBack">↓</button>
         <button id="bring-forward" type="button" data-i18n-title="bringForward" data-i18n-aria-label="bringForward">↑</button>
         <button id="toggle-character" type="button" data-i18n="hide"></button>

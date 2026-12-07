@@ -258,24 +258,34 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     newSession = id;
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
     if (!gl || gl.isContextLost()) throw Error('webgl');
-    const moc = await buffer(id, model.moc, signal);
+    const maxTextureSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     let pixels = 0;
-    for (const asset of model.textures as number[]) {
-      const blob = await (await resource(id, asset, signal)).blob();
-      try {
+    async function loadTextures() {
+      for (const asset of model.textures as number[]) {
+        const blob = await (await resource(id, asset, signal)).blob();
         const header = new DataView(await blob.slice(0, 24).arrayBuffer());
-        const max = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
+        if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) {
+          throw Error('texture-invalid');
+        }
         const width = header.getUint32(16), height = header.getUint32(20);
         pixels += width * height;
-        if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
-            !width || !height || width > max || height > max || pixels > 64 * 1024 * 1024) throw Error();
+        if (!width || !height || width > maxTextureSize || height > maxTextureSize || pixels > 64 * 1024 * 1024) {
+          throw Error('texture-invalid');
+        }
+        if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
+          throw Error('scene-textures');
+        }
         // Cubism's shaders already invert the V coordinate.
-        bitmaps.push(await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' }));
-      } catch { throw Error('texture-invalid'); }
-      if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
-        throw Error('scene-textures');
+        const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
+          .catch(() => { throw Error('texture-invalid'); });
+        if (signal.aborted) {
+          bitmap.close();
+          signal.throwIfAborted();
+        }
+        bitmaps.push(bitmap);
       }
     }
+    const [moc] = await Promise.all([buffer(id, model.moc, signal), loadTextures()]);
     const optionalWarnings: MessageKey[] = [];
     async function optional(asset: number | null, key: MessageKey) {
       if (asset == null) return;
@@ -341,6 +351,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       }
     }
   } finally {
+    active.abort();
     if (newSession) releaseSession(newSession);
     next?.dispose();
     bitmaps.forEach(bitmap => bitmap.close());

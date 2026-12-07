@@ -49,9 +49,12 @@ async function fixtureFolder(model) {
 }
 let releaseIdle;
 const pendingIdle = new Promise(resolve => { releaseIdle = resolve; });
+let releaseGeometry;
+const pendingGeometry = new Promise(resolve => { releaseGeometry = resolve; });
 let delayIdle = true;
 const remote = async url => {
   const location = new URL(url);
+  if (location.pathname === '/Wanko/Wanko.moc3') await pendingGeometry;
   if (delayIdle && location.pathname === '/Wanko/motions/idle_01.motion3.json') await pendingIdle;
   let data = await readFile(path.join(root, decodeURIComponent(location.pathname)));
   const hitboxes = location.searchParams.get('hitboxes');
@@ -241,7 +244,16 @@ try {
   assert.equal(await page.getByRole('switch').isChecked(), false);
   assert.equal(await page.locator('#nas-source').isVisible(), false);
   await page.locator('#model-url').fill('https://models.test/Wanko/Wanko.model3.json');
-  await page.getByRole('button', { name: '打开网址', exact: true }).click();
+  try {
+    const urlButton = page.getByRole('button', { name: '打开网址', exact: true });
+    await Promise.all([
+      page.waitForResponse(response => response.headers()['content-type'] === 'image/png' &&
+        /\/api\/preview\/[^/]+\/asset\//.test(response.url()), { timeout: 5000 }),
+      urlButton.click()
+    ]);
+  } finally {
+    releaseGeometry();
+  }
   await waitForModel('Wanko');
   await page.locator('#controls').click();
   await page.locator('#interaction-tab').click();

@@ -257,6 +257,7 @@ export function createControls({
     const assigned = edits(kind);
     visible = [];
     list.replaceChildren();
+    element('part-box-controls').hidden = kind !== 'parts' || !model?.hasPartBoxes;
     if (!model) return;
     const groups = new Map<string, { name: string | undefined; rows: HTMLElement[] }>();
     for (const field of model.getFields(kind)) {
@@ -289,10 +290,19 @@ export function createControls({
   function makeField(kind: Kind, field: Field, name: string) {
     const row = document.createElement('div');
     row.className = 'model-field';
-    const caption = document.createElement('span');
+    const caption = kind === 'parts' ? document.createElement('button') : document.createElement('span');
     caption.className = 'field-caption';
     caption.textContent = name;
     caption.title = field.id;
+    if (caption instanceof HTMLButtonElement && model) {
+      const owner = model;
+      caption.type = 'button';
+      caption.dataset.partIndex = String(field.index);
+      caption.setAttribute('aria-pressed', String(owner.selectedPart === field.index));
+      caption.onclick = () => {
+        if (model === owner) selectPart(owner.selectedPart === field.index ? null : field.index);
+      };
+    }
     const range = document.createElement('input');
     range.type = 'range';
     range.setAttribute('aria-label', name);
@@ -329,6 +339,27 @@ export function createControls({
     return row;
   }
 
+  function selectPart(index: number | null, reveal = false) {
+    if (!model) return;
+    model.selectedPart = index;
+    if (reveal && !element('panel').hidden) {
+      select('model-kind').value = 'parts';
+      input('model-filter').value = '';
+      input('show-edited').checked = false;
+      setTab('model');
+    }
+    const options = element('model-settings').querySelectorAll<HTMLButtonElement>('button[data-part-index]');
+    for (const option of options) {
+      const selected = option.dataset.partIndex === String(index);
+      option.setAttribute('aria-pressed', String(selected));
+      if (selected && reveal && !element('panel').hidden) {
+        const group = option.closest('details');
+        if (group) group.open = true;
+        option.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
   function refreshFields() {
     if (!model) return;
     const kind = fieldsKind();
@@ -363,6 +394,7 @@ export function createControls({
     input('follow').checked = model.follow;
     input('tap-enabled').checked = model.allowTap;
     input('show-hitboxes').checked = model.showHitboxes;
+    input('show-part-boxes').checked = model.showPartBoxes;
     input('blink-enabled').checked = model.blink;
     input('breath-enabled').checked = model.breath;
     input('physics-enabled').checked = model.physics;
@@ -417,16 +449,15 @@ export function createControls({
     updateView();
   }
 
-  for (const tab of ['play', 'view', 'interaction', 'model']) {
-    button(`${tab}-tab`).onclick = () => {
-      for (const name of ['play', 'view', 'interaction', 'model']) {
-        element(`${name}-pane`).hidden = name !== tab;
-        button(`${name}-tab`).setAttribute('aria-pressed', String(name === tab));
-      }
-      if (tab === 'model') showFields();
-      if (tab === 'view') updateView();
-    };
+  function setTab(tab: string) {
+    for (const name of ['play', 'view', 'interaction', 'model']) {
+      element(`${name}-pane`).hidden = name !== tab;
+      button(`${name}-tab`).setAttribute('aria-pressed', String(name === tab));
+    }
+    if (tab === 'model') showFields();
+    if (tab === 'view') updateView();
   }
+  for (const tab of ['play', 'view', 'interaction', 'model']) button(`${tab}-tab`).onclick = () => setTab(tab);
   button('pause').onclick = () => {
     if (!model) return;
     const track = model.track;
@@ -466,6 +497,7 @@ export function createControls({
   };
   input('tap-enabled').onchange = () => { if (model) model.allowTap = input('tap-enabled').checked; };
   input('show-hitboxes').onchange = () => { if (model) model.showHitboxes = input('show-hitboxes').checked; };
+  input('show-part-boxes').onchange = () => { if (model) model.showPartBoxes = input('show-part-boxes').checked; };
   input('blink-enabled').onchange = () => { if (model) model.blink = input('blink-enabled').checked; };
   input('breath-enabled').onchange = () => { if (model) model.breath = input('breath-enabled').checked; };
   input('physics-enabled').onchange = () => { if (model) model.physics = input('physics-enabled').checked; };
@@ -520,7 +552,7 @@ export function createControls({
   };
 
   return {
-    bind, started, setAudio, activateAudio, setPause, resetAudio,
+    bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart,
     idle: (owner: PlayerModel) => prefs(owner).idle,
     tick(time: number) {
       for (const owner of sounds.keys()) syncAudio(owner);

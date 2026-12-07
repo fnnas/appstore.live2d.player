@@ -41,6 +41,10 @@
           </div>
         </div>
         <div id="stage-tools" class="stage-tools" hidden>
+          <div class="pointer-modes" role="group" data-i18n-aria-label="pointerMode">
+            <button id="pointer-pan" type="button" aria-pressed="true" data-i18n="pointerPan"></button>
+            <button id="pointer-part" type="button" aria-pressed="false" data-i18n="pointerPart"></button>
+          </div>
           <button id="zoom-out" type="button" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
           <span id="zoom-level" data-i18n-aria-label="zoomLevel">100%</span>
           <button id="zoom-in" type="button" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
@@ -151,6 +155,9 @@
             <div class="control-row">
               <select id="model-kind" data-i18n-aria-label="modelPropertyType"><option value="parameters" data-i18n="parameters"></option><option value="parts" data-i18n="parts"></option></select>
               <label><input id="show-edited" type="checkbox"><span data-i18n="editedOnly"></span></label>
+            </div>
+            <div id="part-box-controls" class="switch-list" hidden>
+              <label><span data-i18n="showPartBoxes"></span><input id="show-part-boxes" type="checkbox" role="switch"></label>
             </div>
             <small data-i18n="overrideHelp"></small>
           </div>

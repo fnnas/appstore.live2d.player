@@ -48,6 +48,7 @@ let frame = 0, previous = 0, toastTimer = 0;
 let loadFolder: AbortController | null = null;
 let panelOpen = false;
 let graphicsLost = false;
+let pointerMode: 'pan' | 'part' = 'pan';
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
   selectIdle: () => playIdle(),
@@ -57,12 +58,12 @@ const panelControls = createControls({
     selected.motion = undefined;
     highlight('motions');
   },
-  paintScene: () => paintScene(0),
+  paintScene: () => paintScene(0, false),
   sceneSize: () => cast.length
 });
 
-function paintScene(delta: number) {
-  drawScene(cast.map(actor => actor.model), delta, hitboxOverlay);
+function paintScene(delta: number, debug = true, probe?: { model: PlayerModel; part: number }) {
+  drawScene(cast.map(actor => actor.model), delta, hitboxOverlay, debug, probe);
 }
 
 function renderRoster() {
@@ -88,6 +89,7 @@ function selectActor(actor: Actor | null) {
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
   renderer = actor?.model ?? null;
+  enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
   if (actor) {
     drawControls(actor);
@@ -303,6 +305,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     signal.throwIfAborted();
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
     const bad = next.load(moc, bitmaps, physics, pose);
+    next.setPartNames(displayInfo?.Parts);
     const wasEmpty = !cast.length;
     if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
@@ -571,6 +574,7 @@ async function saveLocal() {
 }
 
 type Point = { x: number; y: number };
+type PartTarget = { actor: Actor; part: number };
 const pointers = new Map<number, Point>();
 let first: Point | null;
 let startedAt = 0, moved = false;
@@ -580,9 +584,93 @@ const point = (event: MouseEvent): Point => {
 };
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const midpoint = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+function enablePartPicking(model: PlayerModel | null) {
+  if (pointerMode !== 'part' || !model?.hasPartBoxes) return;
+  model.showPartBoxes = true;
+  model.lookAt(model.panX, model.panY);
+}
+
+function setPointerMode(mode: typeof pointerMode) {
+  pointerMode = mode;
+  for (const id of pointers.keys()) {
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+  }
+  pointers.clear();
+  canvas.classList.remove('dragging');
+  canvas.dataset.pointerMode = mode;
+  localize(canvas, msg(mode === 'part' ? 'pointerPartHelp' : 'canvasHelp'), 'aria-label');
+  ui('pointer-pan').setAttribute('aria-pressed', String(mode === 'pan'));
+  ui('pointer-part').setAttribute('aria-pressed', String(mode === 'part'));
+  enablePartPicking(renderer);
+  if (renderer) ui<HTMLInputElement>('show-part-boxes').checked = renderer.showPartBoxes;
+}
+
+function findPartBox(point: Point): PartTarget | undefined {
+  const candidates = cast.slice().reverse().flatMap(actor =>
+    actor.model.partBoxHits(point.x, point.y).map(hit => ({ actor, ...hit })));
+  if (!candidates.length) return;
+  const fallback = candidates.reduce((nearest, candidate) =>
+    candidate.distance < nearest.distance ? candidate : nearest);
+  const gl = canvas.getContext('webgl2');
+  if (!gl || gl.isContextLost()) return;
+  const scaleX = canvas.width / Math.max(1, canvas.clientWidth);
+  const scaleY = canvas.height / Math.max(1, canvas.clientHeight);
+  const x = Math.floor(canvas.width / 2 + point.x * scaleX);
+  const y = Math.floor(canvas.height / 2 - point.y * scaleY);
+  const left = Math.max(0, x - Math.ceil(4 * scaleX));
+  const bottom = Math.max(0, y - Math.ceil(4 * scaleY));
+  const width = Math.min(canvas.width - left, Math.ceil(8 * scaleX) + 1);
+  const height = Math.min(canvas.height - bottom, Math.ceil(8 * scaleY) + 1);
+  if (width < 1 || height < 1) return;
+  const clean = new Uint8Array(width * height * 4);
+  const sample = new Uint8Array(clean.length);
+  let nearest: typeof candidates[number] | undefined;
+  let nearestDistance = Infinity;
+  try {
+    // Recolor one frame at a time in the normal draw order. Later meshes and
+    // labels can cover the recolored pixels, exactly as in the visible scene.
+    paintScene(0);
+    gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, clean);
+    for (const { actor, part } of candidates) {
+      paintScene(0, true, { model: actor.model, part });
+      gl.readPixels(left, bottom, width, height, gl.RGBA, gl.UNSIGNED_BYTE, sample);
+      for (let offset = 0; offset < sample.length; offset += 4) {
+        if (Math.abs(sample[offset] - clean[offset]) <= 18 && Math.abs(sample[offset + 1] - clean[offset + 1]) <= 18 &&
+            Math.abs(sample[offset + 2] - clean[offset + 2]) <= 18 && Math.abs(sample[offset + 3] - clean[offset + 3]) <= 18) {
+          continue;
+        }
+        const dx = (left + offset / 4 % width - x) / scaleX;
+        const dy = (bottom + Math.floor(offset / 4 / width) - y) / scaleY;
+        const distance = dx * dx + dy * dy;
+        // Candidates are in front-to-back order, so the first equal hit stays selected.
+        if (distance >= nearestDistance) continue;
+        nearest = { actor, part, distance };
+        nearestDistance = distance;
+      }
+      if (nearestDistance === 0) break;
+    }
+    return nearest ?? (fallback.distance <= 5 ? fallback : undefined);
+  } finally {
+    paintScene(0);
+  }
+}
+
+function selectPartTarget(target: PartTarget) {
+  if (!cast.includes(target.actor) || !target.actor.model.showPartBoxes || !target.actor.model.visible) return;
+  if (target.actor !== selected) selectActor(target.actor);
+  panelControls.selectPart(target.part, true);
+}
+
 canvas.addEventListener('pointerdown', event => {
   if (!renderer || event.button !== 0 || pointers.size >= 2) return;
   const p = point(event);
+  if (pointerMode === 'part') {
+    paintScene(0);
+    const target = findPartBox(p);
+    if (target) selectPartTarget(target);
+    return;
+  }
   if (!pointers.size && cast.length > 1) {
     const target = cast.findLast(actor => actor.model.containsPoint(p.x, p.y));
     if (!target && !renderer.visible) return;
@@ -594,7 +682,7 @@ canvas.addEventListener('pointerdown', event => {
   pointers.set(event.pointerId, p);
 });
 canvas.addEventListener('pointermove', event => {
-  if (!renderer) return;
+  if (!renderer || pointerMode === 'part') return;
   const p = point(event), previousPoint = pointers.get(event.pointerId);
   if (!previousPoint) {
     if (!pointers.size && event.pointerType !== 'touch') renderer.lookAt(p.x, p.y);
@@ -617,7 +705,8 @@ function endPointer(event: PointerEvent) {
   if (!pointers.delete(event.pointerId) || pointers.size) return;
   canvas.classList.remove('dragging');
   if (!renderer || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
-  const p = point(event), area = renderer.hit(p.x, p.y);
+  const p = point(event);
+  const area = renderer.hit(p.x, p.y);
   if (!area) return;
   const clean = (value: string) => value.toLowerCase().replace(/[\s_-]/g, '');
   const group = renderer.spec.motions.find((motion: any) => clean(motion.name) === `tap${clean(area.name)}`);
@@ -716,6 +805,8 @@ ui<HTMLFormElement>('url-form').onsubmit = event => {
 };
 ui('zoom-in').onclick = () => renderer?.zoomAt(0, 0, 1.2);
 ui('zoom-out').onclick = () => renderer?.zoomAt(0, 0, 1 / 1.2);
+ui('pointer-pan').onclick = () => setPointerMode('pan');
+ui('pointer-part').onclick = () => setPointerMode('part');
 ui('fit').onclick = () => renderer?.reset();
 for (const [tab, other, content, alternate] of [
   ['motion-tab', 'expression-tab', 'motions', 'expressions'],

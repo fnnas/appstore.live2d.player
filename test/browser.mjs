@@ -87,11 +87,44 @@ await page.addInitScript(() => {
     window.testMotionAudio = audio;
     return audio;
   };
+  window.testMeshDraws = 0;
+  window.testPartLabels = [];
+  const fillText = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+    if (this.textBaseline === 'middle' && this.fillStyle === '#ffe1a6') window.testPartLabels.push(text);
+    return fillText.call(this, text, ...args);
+  };
+  const drawElements = WebGL2RenderingContext.prototype.drawElements;
+  WebGL2RenderingContext.prototype.drawElements = function (mode, ...args) {
+    if (mode === this.LINES) window.testMeshDraws++;
+    return drawElements.call(this, mode, ...args);
+  };
 });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error' && !/status of (400|403)/.test(message.text())) errors.push(message.text()); });
 const screenshot = () => page.locator('#canvas').screenshot({ animations: 'disabled' });
+const partBoxPixels = (bytes, locate = false) => page.evaluate(async ({ base64, locate }) => {
+  const png = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
+  const bitmap = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+  const { width, height } = bitmap;
+  const context = new OffscreenCanvas(width, height).getContext('2d');
+  context.drawImage(bitmap, 0, 0);
+  const { data } = context.getImageData(0, 0, width, height);
+  bitmap.close();
+  let count = 0;
+  let point, closest = Infinity;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i] < 250 || Math.abs(data[i + 1] - 173) > 2 || Math.abs(data[i + 2] - 46) > 2) continue;
+    count++;
+    if (locate) {
+      const x = i / 4 % width, y = Math.floor(i / 4 / width);
+      const distance = Math.hypot(x - width / 2, y - height / 2);
+      if (distance < closest) { closest = distance; point = { x, y }; }
+    }
+  }
+  return locate ? point : count;
+}, { base64: bytes.toString('base64'), locate });
 async function waitForModel(name) {
   await page.waitForFunction(expected => {
     const title = document.getElementById('model-name');
@@ -376,7 +409,45 @@ try {
   await page.locator('#model-filter').clear();
   await page.locator('#model-kind').selectOption('parts');
   assert.ok(await page.locator('.model-field').count(), 'Mao exposes part opacities');
+  const showPartBoxes = page.getByRole('switch', { name: '显示部件框', exact: true });
+  const withoutBoxes = await partBoxPixels(await screenshot());
+  await page.locator('#pointer-part').click();
+  assert.equal(await page.locator('#pointer-part').getAttribute('aria-pressed'), 'true');
+  assert.equal(await showPartBoxes.isChecked(), true);
   await page.locator('#model-filter').fill('Part');
+  await page.locator('#follow').evaluate(input => { if (input.checked) input.click(); });
+  await page.locator('#pause').evaluate(button => { if (button.getAttribute('aria-pressed') !== 'true') button.click(); });
+  const boxedPreview = await screenshot();
+  const withBoxes = await partBoxPixels(boxedPreview);
+  assert.ok(withBoxes > withoutBoxes + 20, 'part bounds draw amber frames');
+  const partNames = await page.locator('button[data-part-index]').allTextContents();
+  assert.ok(await page.evaluate(names => window.testPartLabels.some(name => names.includes(name)), partNames),
+    'part bounds draw names from model metadata');
+  const targetPart = await partBoxPixels(boxedPreview, true);
+  assert.ok(targetPart, 'a visible frame edge is available to click');
+  const interactiveCanvas = page.locator('#canvas');
+  await interactiveCanvas.hover({ position: targetPart });
+  assert.equal(await interactiveCanvas.evaluate(canvas => getComputedStyle(canvas).cursor), 'pointer');
+  const canvasBounds = await interactiveCanvas.boundingBox();
+  assert.ok(canvasBounds);
+  await page.mouse.down();
+  const selectedPart = page.locator('button[data-part-index][aria-pressed="true"]');
+  await selectedPart.waitFor();
+  await page.mouse.move(canvasBounds.x + targetPart.x + 9, canvasBounds.y + targetPart.y);
+  assert.equal(await interactiveCanvas.evaluate(canvas => canvas.classList.contains('dragging')), false);
+  await page.mouse.up();
+  await selectedPart.waitFor();
+  await page.waitForFunction(() => window.testMeshDraws > 0);
+  const part = await selectedPart.getAttribute('data-part-index');
+  const partButton = page.locator(`button[data-part-index="${part}"]`);
+  await partButton.click();
+  assert.equal(await partButton.getAttribute('aria-pressed'), 'false');
+  await partButton.click();
+  assert.equal(await partButton.getAttribute('aria-pressed'), 'true');
+  await page.locator('#pointer-pan').click();
+  assert.equal(await page.locator('#pointer-pan').getAttribute('aria-pressed'), 'true');
+  await interactiveCanvas.hover({ position: targetPart });
+  assert.equal(await interactiveCanvas.evaluate(canvas => getComputedStyle(canvas).cursor), 'grab');
   await page.screenshot({ path: '.cache/player-controls-model.png' });
   await page.locator('#interaction-tab').click();
   await page.getByRole('switch', { name: '物理效果' }).uncheck();
@@ -394,6 +465,7 @@ try {
   const download = await captured;
   assert.equal(download.suggestedFilename(), 'Mao.png');
   const screenshotBytes = await readFile(await download.path());
+  assert.ok(await partBoxPixels(screenshotBytes) < withBoxes / 2, 'export omits part frames');
   const pixels = await page.evaluate(async base64 => {
     const bytes = Uint8Array.from(atob(base64), char => char.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -536,6 +608,32 @@ try {
   }, sceneImage.toString('base64'));
   assert.ok(leftRight.every(count => count > 1000), `PNG contains two visible characters: ${leftRight}`);
   await scene.saveAs('.cache/duplicate-scene.png');
+  // The second character is currently behind the first. Place both on the same stage center.
+  await page.locator('#fit').click();
+  await page.locator('#model-tab').click();
+  await page.locator('#model-kind').selectOption('parts');
+  await showPartBoxes.check();
+  await firstActor.click();
+  await page.locator('#fit').click();
+  assert.equal(await showPartBoxes.isChecked(), false);
+  await page.locator('#toggle-character').click();
+  const exposed = await partBoxPixels(await screenshot());
+  await page.locator('#toggle-character').click();
+  const covered = await partBoxPixels(await screenshot());
+  assert.ok(exposed > covered + 20, `foreground art occludes rear part boxes (${covered} of ${exposed})`);
+  await secondActor.click();
+  await page.locator('#bring-forward').click();
+  const frontBoxes = await screenshot();
+  const inFront = await partBoxPixels(frontBoxes);
+  assert.ok(inFront > covered + 20, `moving the outlined character forward restores the boxes (${inFront} vs ${covered})`);
+  await firstActor.click();
+  await showPartBoxes.check();
+  await page.locator('#pointer-part').click();
+  const frontEdge = await partBoxPixels(await screenshot(), true);
+  assert.ok(frontEdge);
+  await page.locator('#canvas').click({ position: frontEdge });
+  await waitForModel('Mao (2)');
+  await selectedPart.waitFor();
   await page.locator('#remove-character').click();
   await waitForModel('Mao');
   assert.equal(await page.locator('#scene-cast button').count(), 1);

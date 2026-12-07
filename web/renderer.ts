@@ -6,6 +6,7 @@ import { CubismMotionQueueEntry } from '@cubism/motion/cubismmotionqueueentry';
 import { CubismMotion } from '@cubism/motion/cubismmotion';
 import { CubismWebGLOffscreenManager } from '@cubism/rendering/cubismoffscreenmanager';
 import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl';
+import { partBoxPainter, releasePartBoxPainter, type PartBox } from './part-boxes';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -78,6 +79,7 @@ const vertexBounds = (model: any, transparent: ReadonlySet<number>) => {
 
 export class PlayerModel extends CubismUserModel {
   static discardContext(gl: WebGL2RenderingContext) {
+    releasePartBoxPainter(gl);
     CubismShaderManager_WebGL.deleteInstance();
     CubismWebGLOffscreenManager.getInstance().removeContext(gl);
   }
@@ -104,8 +106,14 @@ export class PlayerModel extends CubismUserModel {
   visible = true;
   allowTap = true;
   showHitboxes = false;
+  showPartBoxes = false;
+  selectedPart: number | null = null;
   private hitboxDrawables: { index: number; name: string }[] = [];
   private framingExcluded = new Set<number>();
+  private drawableParts: number[] = [];
+  private partNames: string[] = [];
+  private partBoxes: PartBox[] = [];
+  private meshEdges = new Map<number, Uint16Array>();
   blink = true;
   breath = false;
   private breathPhase = 0;
@@ -146,6 +154,9 @@ export class PlayerModel extends CubismUserModel {
     }
     this.partDefaults = Array.from({ length: this.getModel().getPartCount() },
       (_, index) => this.getModel().getPartOpacityByIndex(index));
+    this.partNames = this.partDefaults.map((_, index) => String(this.getModel().getPartId(index).getString()));
+    this.drawableParts = Array.from({ length: this.getModel().getDrawableCount() },
+      (_, index) => this.getModel().getDrawableParentPartIndex(index));
     this.lipIds = this.spec.lips.map(id);
     this.framingExcluded = transparentDrawables(this.getModel(), textures);
     this.bounds = vertexBounds(this.getModel(), this.framingExcluded);
@@ -247,6 +258,18 @@ export class PlayerModel extends CubismUserModel {
   get hasBreath() { return Boolean(this.breathParameter); }
   get hasFollow() { return this.parameters.some(Boolean); }
   get hasHitboxes() { return this.hitboxDrawables.length > 0; }
+  get hasPartBoxes() { return this.drawableParts.some(part => part >= 0); }
+
+  setPartNames(metadata: unknown) {
+    if (!Array.isArray(metadata)) return;
+    const names = new Map<string, string>();
+    for (const entry of metadata) {
+      if (typeof entry?.Id === 'string' && typeof entry.Name === 'string' && entry.Name.trim()) {
+        names.set(entry.Id, entry.Name.trim().slice(0, 120));
+      }
+    }
+    this.partNames = this.partNames.map(name => names.get(name) ?? name);
+  }
 
   setForce(axis: 'gravity' | 'wind', direction: 'x' | 'y', value: number) {
     const options = this._physics?.getOption();
@@ -381,7 +404,93 @@ export class PlayerModel extends CubismUserModel {
     }
   }
 
-  draw(delta: number, layered = false, hitboxes?: CanvasRenderingContext2D) {
+  partBoxHits(x: number, y: number) {
+    if (this.disposed || !this.showPartBoxes || !this.visible || this.opacity <= 0) return [];
+    const point = this.modelPoint(x, y);
+    const padding = 9 / this.scale;
+    const order = this.getModel().getRenderOrders();
+    return this.partBoxes.flatMap(box => {
+      const caption = box.caption;
+      if (caption && x >= caption.left - 4 && x <= caption.right + 4 &&
+          y >= caption.top - 4 && y <= caption.bottom + 4) return [{ box, distance: 0 }];
+      if (point.x < box.left - padding || point.x > box.right + padding ||
+          point.y < box.bottom - padding || point.y > box.top + padding) return [];
+      const distance = Math.min(Math.abs(point.x - box.left), Math.abs(point.x - box.right),
+        Math.abs(point.y - box.bottom), Math.abs(point.y - box.top)) * this.scale;
+      return distance <= 9 ? [{ box, distance }] : [];
+    }).sort((left, right) => order[right.box.front] - order[left.box.front])
+      .map(({ box, distance }) => ({ part: box.part, distance }));
+  }
+
+  private edges(index: number) {
+    const cached = this.meshEdges.get(index);
+    if (cached) return cached;
+    const triangles = this.getModel().getDrawableVertexIndices(index);
+    const pairs: number[] = [];
+    const seen = new Set<number>();
+    for (let i = 0; i + 2 < triangles.length; i += 3) {
+      for (let side = 0; side < 3; side++) {
+        const from = triangles[i + side], to = triangles[i + (side + 1) % 3];
+        const key = Math.min(from, to) * 65536 + Math.max(from, to);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        pairs.push(from, to);
+      }
+    }
+    const result = Uint16Array.from(pairs);
+    this.meshEdges.set(index, result);
+    return result;
+  }
+
+  private drawWithPartBoxes(matrix: CubismMatrix44, probePart?: number) {
+    const model = this.getModel();
+    const renderer = this.getRenderer();
+    const painter = partBoxPainter(this.gl);
+    if (!painter) {
+      renderer.drawModel(this.shaders);
+      return;
+    }
+    const order = model.getRenderOrders();
+    const parts = new Map<number, PartBox>();
+    for (const [index, part] of this.drawableParts.entries()) {
+      if (part < 0 || this.framingExcluded.has(index) || !model.getDrawableDynamicFlagIsVisible(index) ||
+          model.getDrawableOpacity(index) <= 0 || model.getPartOpacityByIndex(part) <= 0) continue;
+      const vertices = model.getDrawableVertices(index);
+      if (!vertices.length) continue;
+      const box = parts.get(part) ?? { part, left: Infinity, bottom: Infinity, right: -Infinity, top: -Infinity, front: index };
+      for (let i = 0; i < vertices.length; i += 2) {
+        box.left = Math.min(box.left, vertices[i]);
+        box.bottom = Math.min(box.bottom, vertices[i + 1]);
+        box.right = Math.max(box.right, vertices[i]);
+        box.top = Math.max(box.top, vertices[i + 1]);
+      }
+      if (order[index] > order[box.front]) box.front = index;
+      parts.set(part, box);
+    }
+    if (probePart === undefined) {
+      this.partBoxes = [...parts.values()].filter(box => box.right > box.left && box.top > box.bottom);
+    }
+    const drawDrawable = renderer.drawDrawable;
+    renderer.drawDrawable = (index, framebuffer) => {
+      drawDrawable.call(renderer, index, framebuffer);
+      const box = parts.get(this.drawableParts[index]);
+      if (!box) return;
+      if (this.selectedPart === box.part && !this.framingExcluded.has(index) &&
+          model.getDrawableDynamicFlagIsVisible(index) && model.getDrawableOpacity(index) > 0) {
+        painter.mesh(model.getDrawableVertices(index), this.edges(index), matrix.getArray());
+      }
+      if (box.front === index && box.right > box.left && box.top > box.bottom) {
+        const picking = probePart === box.part;
+        painter.draw(box, matrix.getArray(), this.scale, this.selectedPart === box.part, picking);
+        box.caption = painter.label(box, this.partNames[box.part], matrix.getArray(),
+          this.canvas.clientWidth, this.canvas.clientHeight, picking);
+      }
+    };
+    try { renderer.drawModel(this.shaders); }
+    finally { renderer.drawDrawable = drawDrawable; }
+  }
+
+  draw(delta: number, layered = false, hitboxes?: CanvasRenderingContext2D, debug = true, probePart?: number) {
     const { gl, canvas, bounds } = this;
     this.resize();
     const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
@@ -459,7 +568,12 @@ export class PlayerModel extends CubismUserModel {
     renderer.setRenderState(null, viewport);
     renderer.setMvpMatrix(matrix);
     renderer.setModelColor(1, 1, 1, this.opacity * model.getModelOapcity());
-    if (this.visible) renderer.drawModel(this.shaders);
+    if (this.visible) {
+      if ((debug || probePart !== undefined) && this.showPartBoxes && this.opacity > 0) {
+        this.drawWithPartBoxes(matrix, probePart);
+      }
+      else renderer.drawModel(this.shaders);
+    }
     if (hitboxes && this.showHitboxes && this.visible && this.opacity > 0) {
       this.paintHitboxes(hitboxes, matrix, width, height);
     }
@@ -476,7 +590,8 @@ export class PlayerModel extends CubismUserModel {
   }
 }
 
-export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCanvasElement) {
+export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCanvasElement, debug = true,
+  probe?: { model: PlayerModel; part: number }) {
   const showHitboxes = models.some(model => model.showHitboxes && model.visible && model.opacity > 0);
   overlay.hidden = !showHitboxes;
   const first = models[0];
@@ -498,7 +613,8 @@ export function drawScene(models: PlayerModel[], delta: number, overlay: HTMLCan
   const offscreen = CubismWebGLOffscreenManager.getInstance();
   offscreen.beginFrameProcess(gl);
   try {
-    for (const model of models) model.draw(delta, true, hitboxes ?? undefined);
+    for (const model of models) model.draw(delta, true, hitboxes ?? undefined, debug,
+      probe?.model === model ? probe.part : undefined);
   } finally {
     offscreen.endFrameProcess(gl);
   }

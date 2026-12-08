@@ -3,6 +3,7 @@ import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { createAtlas } from './atlas';
+import { fetchCachedAsset } from './asset-cache';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -325,7 +326,7 @@ function showDiagnostics(actor: Actor) {
 }
 async function resource(id: string, asset: number, signal: AbortSignal, cacheKey?: string) {
   const response = cacheKey
-    ? await fetch(`${base}/api/asset/${cacheKey}`, { signal, headers: { 'x-live2d-preview': id } })
+    ? await fetchCachedAsset(`${base}/api/asset/${cacheKey}`, id, signal)
     : await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));

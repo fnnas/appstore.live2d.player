@@ -323,8 +323,10 @@ function showDiagnostics(actor: Actor) {
   const { average, slow } = stats.frames();
   localize(ui('frame-metrics'), msg('frameSummary', { time: average.toFixed(1), slow: String(slow) }));
 }
-async function resource(id: string, asset: number, signal: AbortSignal) {
-  const response = await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
+async function resource(id: string, asset: number, signal: AbortSignal, cacheKey?: string) {
+  const response = cacheKey
+    ? await fetch(`${base}/api/asset/${cacheKey}`, { signal, headers: { 'x-live2d-preview': id } })
+    : await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new RequestError(error.error ?? (response.status === 404 ? 'missing-file' : 'internal'), error.detail);
@@ -336,7 +338,7 @@ async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
   inspect.update(asset, 'resourceLoading');
   const start = performance.now();
   try {
-    const data = await read(await resource(id, asset, signal));
+    const data = await read(await resource(id, asset, signal, inspect.cacheKey(asset)));
     const bytes = data instanceof Blob ? data.size : data instanceof ArrayBuffer ? data.byteLength : undefined;
     inspect.record(asset, { bytes, request: performance.now() - start });
     inspect.update(asset, 'resourceLoaded');

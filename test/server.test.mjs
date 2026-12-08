@@ -47,6 +47,8 @@ test('preview requires per-user directory authorization and ACL for each request
   let denied;
   let appDenied;
   let now = 10;
+  let fileVersion = 'original';
+  let streamStarts = 0;
   const api = async (method, { uid, path }) => method === 'getUserAccessibleFolders' ?
     { paths: uid === 1000 ? grants : otherGrants } :
     path.map(file => ({ path: file, readable: file !== denied && !(uid === 2000 && file === texture) }));
@@ -68,7 +70,11 @@ test('preview requires per-user directory authorization and ACL for each request
     stream: async file => {
       const { Readable } = await import('node:stream');
       const bytes = read(file);
-      return { handle: { close: async () => {}, createReadStream: () => Readable.from([bytes]) }, size: bytes.length };
+      const handle = {
+        close: async () => {},
+        createReadStream: () => { streamStarts++; return Readable.from([bytes]); }
+      };
+      return { handle, size: bytes.length, version: `${file}:${fileVersion}` };
     }
   };
   const server = createPlayerServer({ api, files, now: () => now });
@@ -76,8 +82,9 @@ test('preview requires per-user directory authorization and ACL for each request
   await once(server, 'listening');
   t.after(() => server.close());
   const url = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
-  function request(route, file, uid = 1000, encoding) {
-    const headers = uid === null ? {} : { 'x-trim-userid': String(uid) };
+  function request(route, file, uid = 1000, encoding, extra) {
+    const headers = { ...extra };
+    if (uid !== null) headers['x-trim-userid'] = String(uid);
     if (encoding !== undefined) headers['accept-encoding'] = encoding;
     return fetch(url + route, file ? { method: 'POST', headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ path: file }) } : { headers });
@@ -128,7 +135,48 @@ test('preview requires per-user directory authorization and ACL for each request
     assert.equal(download.headers.get('vary'), 'Accept-Encoding');
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), geometry);
   }
+  const reopened = await (await request('preview', file)).json();
+  const firstKey = preview.assets.find(asset => asset.type === 'texture').cacheKey;
+  assert.notEqual(reopened.id, preview.id);
+  assert.equal(reopened.assets.find(asset => asset.type === 'texture').cacheKey, firstKey);
+  function cachedTexture(lease, { uid, key = firstKey, validator } = {}) {
+    return request(`asset/${key}`, undefined, uid, 'gzip', {
+      'x-live2d-preview': lease,
+      ...(validator ? { 'if-none-match': validator } : {})
+    });
+  }
+  const firstTexture = await cachedTexture(preview.id);
+  assert.equal(firstTexture.status, 200);
+  assert.equal(firstTexture.headers.get('cache-control'), 'private, no-cache');
+  const validator = firstTexture.headers.get('etag');
+  assert.match(validator, /^W\/"[a-f0-9]{64}"$/);
+  assert.deepEqual(Buffer.from(await firstTexture.arrayBuffer()), png);
+  const streamed = streamStarts;
+  const cached = await cachedTexture(reopened.id, { validator });
+  assert.equal(cached.status, 304);
+  assert.equal(cached.headers.get('etag'), validator);
+  assert.equal((await cached.arrayBuffer()).byteLength, 0);
+  assert.equal(streamStarts, streamed);
+  await rejects(cachedTexture(reopened.id, { uid: 2000, validator }), 404, 'not-found');
+  await rejects(cachedTexture(reopened.id, { uid: null, validator }), 401, 'login');
+  denied = texture;
+  await rejects(cachedTexture(reopened.id, { validator }), 403, 'user-denied');
+  denied = undefined;
+  grants = [];
+  await rejects(cachedTexture(reopened.id, { validator }), 403, 'grant-required');
+  grants = [folder];
+  fileVersion = 'replaced';
+  const replacementBytes = Buffer.alloc(png.length, 42);
+  data.set(texture, replacementBytes);
+  const changed = await cachedTexture(reopened.id, { validator });
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get('etag'), validator);
+  assert.deepEqual(Buffer.from(await changed.arrayBuffer()), replacementBytes);
   otherGrants = [otherFolder, folder];
+  const anotherUser = await (await request('preview', file, 3000)).json();
+  const anotherKey = anotherUser.assets.find(asset => asset.type === 'texture').cacheKey;
+  assert.notEqual(anotherKey, firstKey);
+  await rejects(cachedTexture(anotherUser.id, { uid: 3000, validator }), 404, 'not-found');
   await rejects(request('preview', file, 2000), 403, 'user-denied');
   await rejects(request(asset, undefined, 2000), 404, 'not-found');
   denied = file;

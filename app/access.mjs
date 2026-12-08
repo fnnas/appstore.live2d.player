@@ -25,6 +25,10 @@ export function inside(root, file) {
   return file === root || file.startsWith(`${root}/`);
 }
 
+export function fileRevision(stat) {
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs ?? stat.mtimeMs, stat.ctimeNs ?? stat.ctimeMs].join(':');
+}
+
 export function gatewayUid(req) {
   const value = req.headers['x-trim-userid'];
   if (!/^(0|[1-9][0-9]{0,9})$/.test(value ?? '') || Number(value) > 4294967295) {
@@ -136,10 +140,10 @@ export function linuxFiles(volumeRoot = '/') {
     return at(file, async location => {
       const handle = await open(location, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
       try {
-        const stat = await handle.stat();
+        const stat = await handle.stat({ bigint: true });
         if (!stat.isFile()) throw new PlayerError('missing-file', 404);
         if (stat.size > maximum) throw new PlayerError('too-large', 413);
-        return { handle, size: stat.size };
+        return { handle, size: Number(stat.size), version: fileRevision(stat) };
       } catch (error) {
         await handle.close();
         throw error;

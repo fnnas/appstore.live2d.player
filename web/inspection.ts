@@ -1,7 +1,7 @@
 import { localize, msg, t, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
-type Asset = { id: number; name: string; type: string; required: boolean; bytes?: number; error?: string };
+type Asset = { id: number; name: string; type: string; required: boolean; bytes?: number; error?: string; cacheKey?: string };
 const kinds: Record<string, MessageKey> = {
   moc: 'resourceGeometry', texture: 'resourceTexture', motion: 'motions', expression: 'expressions',
   physics: 'physics', pose: 'pose', displayInfo: 'parameterNames', audio: 'resourceAudio', motionSync: 'motionSync'
@@ -39,14 +39,20 @@ export function inspectResources(assets: Asset[], explain: (code: string) => Tex
       row.decode === undefined ? '' : `${t('textureDecodeTime')} ${row.decode.toFixed(0)} ms`
     ].filter(Boolean).join(' · '));
   }
-  return { fragment, update, record: (id: number, value: { bytes?: number; request?: number; decode?: number }) => {
-    const row = rows.get(id);
-    if (!row) return;
-    Object.assign(row, value);
-    update(id, row.state, row.error);
-  }, refresh: () => {
-    for (const [id, row] of rows) update(id, row.state, row.error);
-  } };
+  return {
+    fragment,
+    update,
+    cacheKey: (id: number) => rows.get(id)?.entry.cacheKey,
+    record: (id: number, value: { bytes?: number; request?: number; decode?: number }) => {
+      const row = rows.get(id);
+      if (!row) return;
+      Object.assign(row, value);
+      update(id, row.state, row.error);
+    },
+    refresh: () => {
+      for (const [id, row] of rows) update(id, row.state, row.error);
+    }
+  };
 }
 
 export function measurePreview(start: number, manifest: number) {

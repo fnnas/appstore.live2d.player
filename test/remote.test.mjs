@@ -109,11 +109,11 @@ test('URL previews reuse the authenticated resource session and restrict the LAN
   await once(server, 'listening');
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
-  function get(route, admin, uid = 1000, body, encoding = 'identity') {
+  function get(route, admin, uid = 1000, body, encoding = 'identity', extra) {
     return fetch(base + route, {
       method: body ? 'POST' : 'GET',
       headers: { 'x-trim-userid': String(uid), 'x-trim-isadmin': String(admin), 'accept-encoding': encoding,
-        ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...extra, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined
     });
   }
@@ -131,6 +131,12 @@ test('URL previews reuse the authenticated resource session and restrict the LAN
   assert.equal(model.headers.get('content-encoding'), 'gzip');
   assert.equal(model.headers.get('vary'), 'Accept-Encoding');
   assert.deepEqual(Buffer.from(await model.arrayBuffer()), geometry);
+  const stable = `asset/${preview.assets.find(asset => asset.type === 'moc').cacheKey}`;
+  const conditional = { 'x-live2d-preview': preview.id, 'if-none-match': model.headers.get('etag') };
+  const cached = await get(stable, true, 1000, undefined, 'gzip', conditional);
+  assert.equal(cached.status, 304);
+  assert.equal(cached.headers.get('vary'), 'Accept-Encoding');
+  assert.equal((await get(stable, false, 1000, undefined, 'gzip', conditional)).status, 403);
   assert.deepEqual(requests.map(({ url, privateOrigin }) => [url, privateOrigin]), [
     ['http://lan.test/old', 'http://lan.test'],
     ['http://lan.test/model/texture.png?rev=2', 'http://lan.test'],

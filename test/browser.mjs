@@ -3,7 +3,7 @@ import { lstat, open, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { once } from 'node:events';
 import { chromium } from 'playwright-core';
-import { PlayerError, prefix } from '../app/access.mjs';
+import { fileRevision, PlayerError, prefix } from '../app/access.mjs';
 import { createPlayerServer } from '../app/server.mjs';
 
 const { name: sdk } = JSON.parse(await readFile(new URL('../scripts/cubism-sdk.json', import.meta.url), 'utf8'));
@@ -36,7 +36,8 @@ const files = {
   },
   async stream(file) {
     const handle = await open(mapped(file));
-    return { handle, size: (await handle.stat()).size };
+    const stat = await handle.stat({ bigint: true });
+    return { handle, size: Number(stat.size), version: fileRevision(stat) };
   }
 };
 // The API sees the same NAS paths for each preview. The models actually live
@@ -70,6 +71,17 @@ const remote = async url => {
   return { url, data };
 };
 const server = createPlayerServer({ api, files, remote, root: path.resolve('.cache/stage/public') });
+const textureDeliveries = [];
+server.on('request', (req, res) => {
+  if (!req.url.startsWith(`${prefix}/api/asset/`)) return;
+  res.once('finish', () => {
+    if (res.getHeader('content-type') !== 'image/png') return;
+    textureDeliveries.push({
+      path: req.url, lease: req.headers['x-live2d-preview'], validator: req.headers['if-none-match'],
+      status: res.statusCode, etag: res.getHeader('etag')
+    });
+  });
+});
 server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 const base = `http://127.0.0.1:${server.address().port}${prefix}`;
@@ -294,7 +306,7 @@ try {
     const urlButton = page.getByRole('button', { name: '打开网址', exact: true });
     await Promise.all([
       page.waitForResponse(response => response.headers()['content-type'] === 'image/png' &&
-        /\/api\/preview\/[^/]+\/asset\//.test(response.url()), { timeout: 5000 }),
+        /\/api\/asset\/[a-f0-9]{64}$/.test(response.url()), { timeout: 5000 }),
       urlButton.click()
     ]);
   } finally {
@@ -640,14 +652,23 @@ try {
   });
   assert.equal(await page.locator('#stage-tools').isVisible(), true);
   await page.setViewportSize({ width: 1000, height: 740 });
+  const deliveriesBeforeOpen = textureDeliveries.length;
   await page.goto(await modelUrl('Mao'));
   await waitForModel('Mao');
+  const firstTexture = textureDeliveries[deliveriesBeforeOpen];
+  assert.ok(firstTexture?.etag, 'the first preview exposes a texture validator');
+  const deliveriesBeforeAppend = textureDeliveries.length;
   await page.locator('#append-model').click();
   assert.equal(await page.locator('#browser-title').textContent(), '追加模型');
   await page.getByRole('button', { name: folder, exact: true }).click();
   await page.getByRole('button', { name: '📁 Mao', exact: true }).click();
   await page.getByRole('button', { name: 'Mao.model3.json', exact: true }).click();
   await waitForModel('Mao (2)');
+  const reusedTexture = textureDeliveries.slice(deliveriesBeforeAppend).find(item => item.path === firstTexture.path);
+  assert.ok(reusedTexture, 'the browser requests the same texture URL for the second preview');
+  assert.notEqual(reusedTexture.lease, firstTexture.lease);
+  assert.equal(reusedTexture.validator, firstTexture.etag);
+  assert.equal(reusedTexture.status, 304);
   const firstActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao', exact: true });
   const secondActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao (2)', exact: true });
   await page.locator('#compare-models').click();
@@ -731,12 +752,18 @@ try {
   }, sceneImage.toString('base64'));
   assert.ok(leftRight.every(count => count > 1000), `PNG contains two visible characters: ${leftRight}`);
   await scene.saveAs('.cache/duplicate-scene.png');
+  async function freezePose() {
+    await page.locator('#follow').evaluate(input => { if (input.checked) input.click(); });
+    await page.locator('#pause').evaluate(button => { if (button.getAttribute('aria-pressed') !== 'true') button.click(); });
+  }
   // The second character is currently behind the first. Place both on the same stage center.
+  await freezePose();
   await page.locator('#fit').click();
   await page.locator('#model-tab').click();
   await page.locator('#model-kind').selectOption('parts');
   await showPartBoxes.check();
   await firstActor.click();
+  await freezePose();
   await page.locator('#fit').click();
   assert.equal(await showPartBoxes.isChecked(), false);
   await page.locator('#toggle-character').click();
@@ -752,7 +779,7 @@ try {
   await firstActor.click();
   await showPartBoxes.check();
   await page.locator('#pointer-part').click();
-  const frontEdge = await partBoxPixels(await screenshot(), true);
+  const frontEdge = await partBoxPixels(frontBoxes, true);
   assert.ok(frontEdge);
   await page.locator('#canvas').click({ position: frontEdge });
   await waitForModel('Mao (2)');

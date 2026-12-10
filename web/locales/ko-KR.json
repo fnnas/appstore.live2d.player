@@ -202,6 +202,7 @@
   "previewFailed": "模型을 미리 볼수 없습니다. 다시 試圖하십시오.",
   "error.login": "體系의 卓上面에 登錄加入한 다음 再生器를 다시 여십시오.",
   "error.invalid-path": "體系에서 넘겨준 화일 經路가 옳지 않습니다.",
+  "error.invalid-project": "이 Cubism 프로젝트를 읽을수 없습니다.",
   "error.invalid-json": "화일을 JSON으로 解讀할수 없습니다.",
   "error.not-model": "미리 볼수 있는 Live2D 模型이 아닙니다. Cubism 模型의 JSON 設定화일을 選擇하십시오.",
   "error.legacy-runtime": "Cubism 2.1 實行環境을 불러올수 없습니다. 재생기를 다시 설치하십시오.",

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open, opendir, rmdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import { projectFormat } from './formats/project/format.mjs';
 
 export const appName = 'appstore.live2d.player';
 export const prefix = '/app/appstore-live2d-player';
@@ -227,7 +228,8 @@ export function linuxFiles(volumeRoot = '/') {
             if (++scanned > 10000 || entriesFound.length >= 256) break;
             if (/[\x00-\x1f\x7f\\]/.test(entry.name)) continue;
             const directory = entry.isDirectory();
-            if (directory || entry.isFile() && /(?:(?:^|\.)model[2-5]?\.json|\.moc3?)$/i.test(entry.name)) {
+            if (directory || entry.isFile() &&
+                (projectFormat(entry.name) || /(?:(?:^|\.)model[2-5]?\.json|\.moc3?)$/i.test(entry.name))) {
               entriesFound.push({ name: entry.name, directory });
             }
           }

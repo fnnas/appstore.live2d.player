@@ -12,6 +12,7 @@ import {
   readablePaths, requireAcl, requireWritableFolder
 } from './access.mjs';
 import { companionManifests, manifestLimit, parseModel } from './model.mjs';
+import { projectRequests } from './formats/project/request.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
 import { createRemoteCache } from './remote-cache.mjs';
 
@@ -105,6 +106,7 @@ export function createPlayerServer({
   const newCache = createRemoteCache(cache);
   const cacheSecret = randomBytes(32);
   let remoteTransfers = 0;
+  const sendProject = projectRequests({ api, files, remoteTransfer, fetchRemote });
 
   function dropSession(id) {
     const session = sessions.get(id);
@@ -449,12 +451,13 @@ export function createPlayerServer({
         json(res, 200, { allowPrivate: req.headers['x-trim-isadmin'] === 'true' });
         return;
       }
-      if (req.method === 'POST' && ['/api/models', '/api/preview', '/api/preview-url'].includes(route)) {
+      if (req.method === 'POST' && ['/api/models', '/api/preview', '/api/preview-url', '/api/project'].includes(route)) {
         const body = await input(req);
         const count = busy.get(uid) ?? 0;
         if (count >= 4 || (!count && busy.size >= 32)) throw new PlayerError('busy', 429);
         busy.set(uid, count + 1);
         try {
+          if (route === '/api/project') return await sendProject(uid, req, res, body);
           let result;
           if (route === '/api/preview-url') result = await previewRemote(uid, req, res, body);
           else {

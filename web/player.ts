@@ -5,6 +5,7 @@ import { inspectResources, measurePreview } from './inspection';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './cubism2';
+import { projectFormat } from '../app/formats/project/format.mjs';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -357,15 +358,17 @@ const buffer = (id: string, asset: number, signal: AbortSignal, inspect: Actor['
 async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
   const start = performance.now();
   desired = { source: file, mode };
-  if (graphicsLost) return;
-  if (mode === 'append' && cast.length >= modelLimit) {
+  const remote = typeof file !== 'string';
+  const filename = remote ? projectFilename(file.url) : file.split('/').at(-1) ?? '';
+  const format = projectFormat(filename);
+  if (graphicsLost && !format) return;
+  if (!format && mode === 'append' && cast.length >= modelLimit) {
     importNotice(msg('error.scene-full'));
     return;
   }
   loading?.abort();
   const active = loading = new AbortController();
   const { signal } = active;
-  const remote = typeof file !== 'string';
   const message = msg(remote ? 'downloadingResources' : 'checkingResources');
   if (cast.length) importNotice(message);
   else status('loadingModel', message, false);
@@ -377,7 +380,25 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     for (const wait of afterGrant ? [0, 180, 480, 900, 1500] : [0]) {
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
       signal.throwIfAborted();
-      try { preview = await api(remote ? 'preview-url' : 'preview', file, signal); break; }
+      try {
+        if (format) {
+          const response = await fetch(`${base}/api/project`, {
+            method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(typeof file === 'string' ? { path: file } : file), signal
+          });
+          if (!response.ok) {
+            const error = await response.json();
+            throw new RequestError(error.error, error.detail);
+          }
+          const viewer = await import('./formats/project-dialog');
+          await viewer.openProjectViewer(filename, await response.arrayBuffer(), signal);
+          if (cast.length) importNotice();
+          else status('openLive2d', msg('openHelp'));
+          return;
+        }
+        preview = await api(remote ? 'preview-url' : 'preview', file, signal);
+        break;
+      }
       catch (error) {
         if (!afterGrant || !(error instanceof Error) ||
             !['grant-required', 'app-denied'].includes(error.message) || wait === 1500) throw error;
@@ -521,6 +542,11 @@ function uniqueLabel(name: string) {
 
 function parentFolder(file: string) {
   return file.slice(0, file.lastIndexOf('/'));
+}
+
+function projectFilename(url: string) {
+  try { return decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? ''); }
+  catch { return ''; }
 }
 
 function button(label: Text, action: () => void) {

@@ -313,6 +313,16 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog::backdrop { background: var(--backdrop); }
+#project-viewer { width: min(1000px, 95vw); }
+#project-content { padding: 0 14px 14px; max-height: 74vh; overflow: auto; }
+.project-image {
+  display: grid; place-items: center; min-height: 180px;
+  background: repeating-conic-gradient(var(--dot) 0 25%, var(--workspace) 0 50%) center / 20px 20px;
+}
+.project-image canvas {
+  position: static; width: auto; height: auto; max-width: 100%; max-height: 68vh;
+  object-fit: contain; cursor: auto; touch-action: auto;
+}
 #atlas { width: min(960px, 95vw); }
 #atlas-handle { cursor: grab; touch-action: none; user-select: none; }
 #atlas[data-moving] #atlas-handle { cursor: grabbing; }

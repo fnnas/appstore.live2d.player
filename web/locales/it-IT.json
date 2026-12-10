@@ -202,6 +202,7 @@
   "previewFailed": "Impossibile visualizzare l’anteprima del modello. Riprova.",
   "error.login": "Accedi al desktop di sistema e riapri il lettore.",
   "error.invalid-path": "Il sistema ha fornito un percorso di file non valido.",
+  "error.invalid-project": "Impossibile leggere questo progetto Cubism.",
   "error.invalid-json": "Impossibile interpretare il file come JSON.",
   "error.not-model": "Il file non è un modello Live2D supportato. Scegli il file JSON che descrive un modello Cubism.",
   "error.legacy-runtime": "Impossibile caricare il runtime Cubism 2.1. Reinstalla il lettore.",

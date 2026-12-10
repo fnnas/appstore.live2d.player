@@ -202,6 +202,7 @@
   "previewFailed": "模型の下見が出來ず候。再試行願ひ候。",
   "error.login": "システムのデスクトップに入り、プレーヤーを開き直されたく候。",
   "error.invalid-path": "システムより渡されたファイルの經路が正しからず候。",
+  "error.invalid-project": "此の Cubism 工程を讀み込めず候。",
   "error.invalid-json": "ファイルを JSON として讀み解けず候。",
   "error.not-model": "此のファイルは下見に適はぬ Live2D 模型にて候。Cubism 模型の JSON 設定ファイルを選ばれたく候。",
   "error.legacy-runtime": "Cubism 2.1 の實行環境を讀み込めず候。プレーヤーを入れ直されたく候。",

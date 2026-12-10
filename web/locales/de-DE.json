@@ -202,6 +202,7 @@
   "previewFailed": "Die Modellvorschau konnte nicht geöffnet werden. Versuchen Sie es erneut.",
   "error.login": "Melden Sie sich am System an und öffnen Sie den Player erneut.",
   "error.invalid-path": "Das System hat einen ungültigen Dateipfad übergeben.",
+  "error.invalid-project": "Dieses Cubism-Projekt konnte nicht gelesen werden.",
   "error.invalid-json": "Die Datei konnte nicht als JSON gelesen werden.",
   "error.not-model": "Die Datei enthält kein unterstütztes Live2D-Modell. Wählen Sie eine JSON-Datei mit der Cubism-Modellbeschreibung.",
   "error.legacy-runtime": "Die Cubism-2.1-Laufzeit konnte nicht geladen werden. Installieren Sie den Player neu.",

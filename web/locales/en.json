@@ -202,6 +202,7 @@
   "previewFailed": "Could not preview the model. Please try again.",
   "error.login": "Sign in to the system desktop and open the player again.",
   "error.invalid-path": "The system provided an invalid file path.",
+  "error.invalid-project": "Could not read this Cubism project.",
   "error.invalid-json": "The file could not be parsed as JSON.",
   "error.not-model": "This file is not a supported Live2D model. Choose a Cubism model manifest (JSON).",
   "error.legacy-runtime": "Could not load the Cubism 2.1 runtime. Reinstall the player.",

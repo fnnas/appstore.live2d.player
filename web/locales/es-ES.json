@@ -202,6 +202,7 @@
   "previewFailed": "No se pudo mostrar la vista previa del modelo. Inténtalo de nuevo.",
   "error.login": "Inicia sesión en el escritorio del sistema y vuelve a abrir el reproductor.",
   "error.invalid-path": "El sistema ha proporcionado una ruta de archivo no válida.",
+  "error.invalid-project": "No se pudo leer este proyecto de Cubism.",
   "error.invalid-json": "No se pudo interpretar el archivo como JSON.",
   "error.not-model": "El archivo no es un modelo Live2D compatible. Elige el archivo JSON de descripción de un modelo Cubism.",
   "error.legacy-runtime": "No se pudo cargar el entorno de ejecución de Cubism 2.1. Reinstala el reproductor.",

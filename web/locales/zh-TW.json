@@ -202,6 +202,7 @@
   "previewFailed": "無法完成預覽，請重試。",
   "error.login": "請從系統桌面登入後開啟播放器。",
   "error.invalid-path": "系統傳入的檔案路徑無效。",
+  "error.invalid-project": "無法讀取此 Cubism 專案。",
   "error.invalid-json": "無法將檔案內容解析為 JSON。",
   "error.not-model": "這不是可預覽的 Live2D 模型。請選擇 Cubism 模型的 JSON 資訊檔。",
   "error.legacy-runtime": "無法載入 Cubism 2.1 執行環境。請重新安裝播放器。",

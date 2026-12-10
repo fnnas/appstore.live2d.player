@@ -202,6 +202,7 @@
   "previewFailed": "Impossible d’afficher l’aperçu du modèle. Réessayez.",
   "error.login": "Connectez-vous au bureau du système et ouvrez de nouveau le lecteur.",
   "error.invalid-path": "Le système a fourni un chemin de fichier non valide.",
+  "error.invalid-project": "Impossible de lire ce projet Cubism.",
   "error.invalid-json": "Impossible d’analyser le fichier en tant que JSON.",
   "error.not-model": "Ce fichier n’est pas un modèle Live2D pris en charge. Choisissez le fichier JSON de description d’un modèle Cubism.",
   "error.legacy-runtime": "Impossible de charger le moteur Cubism 2.1. Réinstallez le lecteur.",

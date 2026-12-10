@@ -11,7 +11,7 @@ import {
   fileRevision, fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix,
   readablePaths, requireAcl, requireWritableFolder
 } from './access.mjs';
-import { manifestLimit, parseModel } from './model.mjs';
+import { companionManifests, manifestLimit, parseModel } from './model.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
 import { createRemoteCache } from './remote-cache.mjs';
 
@@ -181,18 +181,53 @@ export function createPlayerServer({
     return result;
   }
 
+  async function loadCompanion(names, load, matches) {
+    let failure;
+    for (const name of names) {
+      try {
+        const candidate = await load(name);
+        if (matches(candidate.parsed.assets[candidate.parsed.model.moc].file)) return candidate;
+        failure ??= new PlayerError('not-model', 400, name);
+      } catch (error) {
+        if (!['missing-file', 'remote-missing', 'invalid-json', 'not-model'].includes(error.code)) throw error;
+        failure ??= new PlayerError(error.code, error.status, name);
+      }
+    }
+    throw failure;
+  }
+
+  function matchesRemoteGeometry(reference, selected) {
+    if (reference === selected.href) return true;
+    if (!selected.search) return false;
+    const companion = new URL(reference);
+    if (companion.search) return false;
+    const unversioned = new URL(selected.href);
+    unversioned.search = '';
+    return companion.href === unversioned.href;
+  }
+
   async function previewRemote(uid, request, response, body) {
     const url = remoteUrl(body?.url);
     const privateOrigin = body?.allowPrivate === true ? url.origin : undefined;
     if (privateOrigin && request.headers['x-trim-isadmin'] !== 'true') {
       throw new PlayerError('remote-admin', 403);
     }
-    const result = await remoteTransfer(response, signal => fetchRemote(url.href, manifestLimit, privateOrigin, signal));
-    const { assets, model } = parseModel(result.data, result.url, {
-      resolve: resolveRemote, filename: remoteName(result.url)
+    const companions = companionManifests(remoteName(url));
+    const { result, parsed: { assets, model } } = await remoteTransfer(response, async signal => {
+      const load = async target => {
+        const result = await fetchRemote(target, manifestLimit, privateOrigin, signal);
+        const parsed = parseModel(result.data, result.url, { resolve: resolveRemote, filename: remoteName(result.url) });
+        return { result, parsed };
+      };
+      if (!companions.length) return load(url.href);
+      return loadCompanion(companions,
+        name => load(new URL(encodeURIComponent(name), url).href),
+        file => matchesRemoteGeometry(file, url));
     });
+    const geometryUrl = companions.length && assets[model.moc].file !== url.href ? url.href : undefined;
+    if (geometryUrl) assets[model.moc].file = geometryUrl;
     const resources = new Map(assets.map(asset => [asset.id, asset]));
-    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data),
+    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data), geometryUrl,
       sizes: new Map(), bytes: 0, cache: newCache(), pending: new Map() };
     await network.cache.remember(manifestKey, result.data);
     if (response.destroyed) {
@@ -243,9 +278,10 @@ export function createPlayerServer({
         return cached ?? (await fetchRemote(manifestUrl, manifestLimit, privateOrigin, signal)).data;
       });
       if (digest(data) !== manifestHash) throw new PlayerError('file-changed', 409);
-      const { copy } = parseModel(data, manifestUrl, {
+      const { copy, model } = parseModel(data, manifestUrl, {
         resolve: resolveRemote, filename: remoteName(manifestUrl), copy: true
       });
+      if (session.network.geometryUrl) copy.assets[model.moc].file = session.network.geometryUrl;
       const manifest = Buffer.from(JSON.stringify(copy.manifest));
       if (manifest.length > manifestLimit) throw new PlayerError('too-large', 413);
       let bytes = 0;
@@ -311,10 +347,22 @@ export function createPlayerServer({
   }
 
   async function preview(uid, file) {
-    if (!/\.json$/i.test(file)) throw new PlayerError('not-model');
+    const companions = companionManifests(path.posix.basename(file));
+    if (!companions.length && !/\.json$/i.test(file)) throw new PlayerError('not-model');
     const check = await permission(api, uid, file);
     await requireAcl(check, file);
-    const { assets, model } = parseModel(await files.read(file, manifestLimit), file);
+    let parsed;
+    if (companions.length) {
+      const source = file;
+      const candidate = await loadCompanion(companions, async name => {
+        const manifest = path.posix.join(path.posix.dirname(source), name);
+        await requireAcl(check, manifest);
+        return { manifest, parsed: parseModel(await files.read(manifest, manifestLimit), manifest) };
+      }, asset => asset === source);
+      file = candidate.manifest;
+      parsed = candidate.parsed;
+    } else parsed = parseModel(await files.read(file, manifestLimit), file);
+    const { assets, model } = parsed;
     const resources = new Map();
     const warnings = [];
     const inventory = [];

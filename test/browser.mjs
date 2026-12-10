@@ -832,7 +832,7 @@ try {
     const row = document.querySelector('.model-field:has([title="ParamA"])');
     return Number(row?.querySelector('input[type="number"]').value) > .04;
   }, null, { timeout: 15000 }).catch(error => { throw Error(`${error.message}\n${errors.join('\n')}`); });
-  await page.goto(await modelUrl('Haru'), { waitUntil: 'domcontentloaded' });
+  await page.goto((await modelUrl('Haru')).replace(/\.model3\.json$/, '.moc3'), { waitUntil: 'domcontentloaded' });
   await waitForModel('Haru');
   await page.locator('#controls').click();
   await page.locator('#model-tab').click();

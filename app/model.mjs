@@ -3,6 +3,10 @@ import { PlayerError, inside } from './access.mjs';
 
 const MiB = 1024 * 1024;
 export const manifestLimit = 2 * MiB;
+export function companionManifests(filename) {
+  return /\.moc3$/i.test(filename) ? [filename.replace(/\.moc3$/i, '.model3.json')] : [];
+}
+
 const types = {
   moc: [/\.moc3$/i, 64 * MiB, 'application/octet-stream'],
   texture: [/\.png$/i, 64 * MiB, 'image/png'],

@@ -1,5 +1,5 @@
 import { PlayerModel } from './renderer';
-import { maxMotionSyncSeconds } from './motion-sync';
+import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
 import { localize, msg, t, type Text } from './i18n';
 

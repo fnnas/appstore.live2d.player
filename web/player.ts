@@ -4,7 +4,7 @@ import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
-import { loadCubism2 } from './cubism2';
+import { loadCubism2 } from './formats/cubism2/runtime';
 import { projectFormat } from '../app/formats/project/format.mjs';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';

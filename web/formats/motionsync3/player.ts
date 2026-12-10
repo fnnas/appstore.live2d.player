@@ -1,6 +1,6 @@
 import { LogLevel } from '@cubism/live2dcubismframework';
 import type { CubismModel } from '@cubism/model/cubismmodel';
-import { base } from './auth';
+import { base } from '../../auth';
 
 const rate = 48000;
 export const maxMotionSyncSeconds = 180;

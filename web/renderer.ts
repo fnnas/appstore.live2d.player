@@ -7,9 +7,10 @@ import { CubismMotion } from '@cubism/motion/cubismmotion';
 import { CubismWebGLOffscreenManager } from '@cubism/rendering/cubismoffscreenmanager';
 import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl';
 import { partBoxPainter, releasePartBoxPainter, type PartBox } from './part-boxes';
-import { prepareMotionSync } from './motion-sync';
+import { prepareMotionSync } from './formats/motionsync3/player';
 import { traceWindow, type ParameterSample } from './parameter-trace';
-import { createLegacyModel, legacyMotion, legacyExpression } from './cubism2';
+import { createLegacyModel } from './formats/cubism2/runtime';
+import { legacyMotion, legacyExpression } from './formats/cubism2/animation';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));

@@ -1,4 +1,5 @@
 import { showProjectModel } from './cmo3/view';
+import { projectFormat } from '../../app/formats/project/format.mjs';
 
 const dialog = document.querySelector<HTMLDialogElement>('#project-viewer')!;
 const content = document.querySelector<HTMLDivElement>('#project-content')!;
@@ -10,7 +11,11 @@ dialog.addEventListener('close', () => {
 
 export async function openProjectViewer(filename: string, bytes: ArrayBuffer, signal: AbortSignal) {
   const viewport = document.createElement('div');
-  if (/\.can3$/i.test(filename)) {
+  const format = projectFormat(filename);
+  if (format === 'paramctrl3') {
+    const { showParameterController } = await import('./paramctrl3/view');
+    showParameterController(bytes, viewport);
+  } else if (format === 'can3') {
     const { showAnimation } = await import('./can3/view');
     await showAnimation(bytes, viewport, signal);
   } else {

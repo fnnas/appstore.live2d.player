@@ -328,6 +328,11 @@ dialog::backdrop { background: var(--backdrop); }
 .project-timeline-seek input { flex: 1; min-width: 120px; }
 .project-timeline-seek output { font-variant-numeric: tabular-nums; }
 .project-curve { position: static; width: 100%; height: auto; border: 1px solid var(--border); cursor: auto; }
+.project-tree, .project-tree ul { list-style: none; padding-inline-start: 16px; margin: 4px 0; }
+.project-tree details { border: 0; }
+.project-tree summary { cursor: pointer; }
+.project-tree li { padding: 2px 0; overflow-wrap: anywhere; }
+.project-tree strong { margin-inline-end: 12px; }
 #atlas { width: min(960px, 95vw); }
 #atlas-handle { cursor: grab; touch-action: none; user-select: none; }
 #atlas[data-moving] #atlas-handle { cursor: grabbing; }

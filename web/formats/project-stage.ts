@@ -108,6 +108,10 @@ export async function readProjectTimeline(filename: string, bytes: ArrayBuffer) 
       const { readAnimation } = await import('./can3/animation');
       return readAnimation(bytes);
     }
+    case 'canx': {
+      const { readLegacyAnimation } = await import('./canx/animation');
+      return readLegacyAnimation(bytes);
+    }
     default: return undefined;
   }
 }

@@ -1,5 +1,7 @@
 export const projectLimit = 96 * 1024 * 1024;
 
 export function projectFormat(filename) {
-  return /\.cmo3$/i.test(filename) ? 'cmo3' : null;
+  if (/\.cmo3$/i.test(filename)) return 'cmo3';
+  if (/\.can3$/i.test(filename)) return 'can3';
+  return null;
 }

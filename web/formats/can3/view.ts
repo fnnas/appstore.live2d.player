@@ -1,0 +1,114 @@
+import { localize, msg } from '../../i18n';
+import { readAnimation, sampleCurve } from './animation';
+
+export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, signal: AbortSignal) {
+  const scenes = await readAnimation(bytes);
+  signal.throwIfAborted();
+  const sceneSelect = document.createElement('select');
+  const trackSelect = document.createElement('select');
+  const curveSelect = document.createElement('select');
+  const controls = document.createElement('div');
+  controls.className = 'project-timeline-controls';
+  localize(sceneSelect, msg('motions'), 'aria-label');
+  localize(trackSelect, msg('playbackAssets'), 'aria-label');
+  localize(curveSelect, msg('parameters'), 'aria-label');
+  controls.append(sceneSelect, trackSelect, curveSelect);
+  const play = document.createElement('button');
+  play.type = 'button';
+  const timeline = document.createElement('input');
+  timeline.type = 'range';
+  timeline.min = '0';
+  timeline.step = '1';
+  localize(timeline, msg('playbackPosition'), 'aria-label');
+  const caption = document.createElement('output');
+  const seek = document.createElement('div');
+  seek.className = 'project-timeline-seek';
+  seek.append(play, timeline, caption);
+  const graph = document.createElement('canvas');
+  graph.className = 'project-curve';
+  graph.width = 900;
+  graph.height = 300;
+  const context = graph.getContext('2d')!;
+  target.append(controls, graph, seek);
+  const options = (select: HTMLSelectElement, values: string[]) => {
+    select.replaceChildren(...values.map((label, index) => new Option(label || String(index + 1), String(index))));
+    select.disabled = !values.length;
+  };
+  options(sceneSelect, scenes.map(scene => scene.name));
+  const scene = () => scenes[sceneSelect.selectedIndex];
+  const track = () => scene().tracks[trackSelect.selectedIndex];
+  const curve = () => track()?.curves[curveSelect.selectedIndex];
+  let active = false, frame = 0, start = 0;
+
+  function paint() {
+    const { width, height } = graph;
+    const clip = scene();
+    const current = track();
+    const selected = curve();
+    const time = timeline.valueAsNumber;
+    const localFrame = time - (current?.start ?? 0) + (current?.offset ?? 0);
+    const scale = Math.max(1, clip.duration - 1);
+    context.clearRect(0, 0, width, height);
+    let sampled = '';
+    if (selected) {
+      const samples = Array.from({ length: width }, (_, index) =>
+        sampleCurve(selected.keys, index * scale / (width - 1) - current.start + current.offset));
+      const low = Math.min(...samples), high = Math.max(...samples);
+      const y = (value: number) => height / 2 - (value - (high + low) / 2) * (height - 32) / Math.max(0.00001, high - low);
+      context.beginPath();
+      samples.forEach((sample, x) => x ? context.lineTo(x, y(sample)) : context.moveTo(x, y(sample)));
+      context.strokeStyle = '#4797fb';
+      context.lineWidth = 2;
+      context.stroke();
+      context.fillStyle = '#4797fb';
+      for (const key of selected.keys) {
+        const x = (key.frame + current.start - current.offset) * (width - 1) / scale;
+        context.fillRect(x - 2, y(key.value) - 2, 4, 4);
+      }
+      sampled = ` · ${sampleCurve(selected.keys, localFrame).toFixed(3)}`;
+    }
+    context.fillStyle = '#dc883c';
+    context.fillRect(time / scale * (width - 2), 0, 2, height);
+    caption.textContent = `${time + 1} / ${clip.duration} · ${(time / clip.fps).toFixed(2)} s · ${clip.fps} FPS${sampled}`;
+  }
+
+  const stop = () => {
+    active = false;
+    cancelAnimationFrame(frame);
+    localize(play, msg('play'));
+  };
+  function tick(now: number) {
+    if (!active || !target.isConnected) { stop(); return; }
+    const clip = scene();
+    timeline.value = String(Math.min(clip.duration - 1, Math.floor((now - start) * clip.fps / 1000)));
+    paint();
+    if (timeline.valueAsNumber < clip.duration - 1) frame = requestAnimationFrame(tick);
+    else stop();
+  }
+  function chooseTrack() {
+    options(curveSelect, track()?.curves.map(curve => curve.name) ?? []);
+    paint();
+  }
+  function chooseScene() {
+    stop();
+    const clip = scene();
+    timeline.max = String(clip.duration - 1);
+    timeline.value = '0';
+    options(trackSelect, clip.tracks.map(track => track.name));
+    chooseTrack();
+  }
+  play.onclick = () => {
+    if (active) { stop(); return; }
+    const clip = scene();
+    if (timeline.valueAsNumber >= clip.duration - 1) timeline.value = '0';
+    active = true;
+    start = performance.now() - timeline.valueAsNumber * 1000 / clip.fps;
+    localize(play, msg('pause'));
+    frame = requestAnimationFrame(tick);
+  };
+  sceneSelect.onchange = chooseScene;
+  trackSelect.onchange = chooseTrack;
+  curveSelect.onchange = paint;
+  timeline.oninput = () => { stop(); paint(); };
+  chooseScene();
+}

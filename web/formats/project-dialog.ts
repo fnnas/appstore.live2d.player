@@ -10,8 +10,13 @@ dialog.addEventListener('close', () => {
 
 export async function openProjectViewer(filename: string, bytes: ArrayBuffer, signal: AbortSignal) {
   const viewport = document.createElement('div');
-  viewport.className = 'project-image';
-  await showProjectModel(bytes, viewport, signal);
+  if (/\.can3$/i.test(filename)) {
+    const { showAnimation } = await import('./can3/view');
+    await showAnimation(bytes, viewport, signal);
+  } else {
+    viewport.className = 'project-image';
+    await showProjectModel(bytes, viewport, signal);
+  }
   signal.throwIfAborted();
   title.textContent = filename;
   content.replaceChildren(viewport);

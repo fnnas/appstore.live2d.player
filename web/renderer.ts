@@ -154,6 +154,7 @@ export class PlayerModel extends CubismUserModel {
   lipIds: ReturnType<typeof id>[] = [];
   readonly parameterEdits = new Map<number, number>();
   readonly partEdits = new Map<number, number>();
+  previewPose?: { parameters: ReadonlyMap<number, number>; parts: ReadonlyMap<number, number> };
   private partDefaults: number[] = [];
   private poseParts: number[] | null = null;
   private physicsValues: Float32Array | null = null;
@@ -685,7 +686,7 @@ export class PlayerModel extends CubismUserModel {
       2 * this.panX / width - a * bounds.x - c * bounds.y,
       -2 * this.panY / height - b * bounds.x - d * bounds.y, 0, 1]));
     const model = this.getModel();
-    const step = this.paused ? 0 : delta * this.speed;
+    const step = this.paused || this.previewPose ? 0 : delta * this.speed;
     const lastSample = this.parameterSamples.at(-1);
     const sampleTime = performance.now();
     const traceIndex = delta > 0 && (!lastSample || sampleTime - lastSample.time >= 50) ? this.selectedParameter : null;
@@ -759,6 +760,10 @@ export class PlayerModel extends CubismUserModel {
     this.legacy?.updatePose(this.pose);
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
     for (const [index, value] of this.partEdits) model.setPartOpacityByIndex(index, value);
+    if (this.previewPose) {
+      for (const [index, value] of this.previewPose.parameters) model.setParameterValueByIndex(index, value);
+      for (const [index, value] of this.previewPose.parts) model.setPartOpacityByIndex(index, value);
+    }
     if (this.legacy && this.soloPart !== null) {
       for (let part = 0; part < model.getPartCount(); part++) {
         if (part !== this.soloPart) model.setPartOpacityByIndex(part, 0);

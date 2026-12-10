@@ -1,9 +1,9 @@
 import { localize, msg } from '../../i18n';
-import { readAnimation, sampleCurve } from './animation';
+import { sampleCurve, type Scene } from './animation';
+import type { modelPreview } from './model-preview';
 
-export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, signal: AbortSignal) {
-  const scenes = await readAnimation(bytes);
-  signal.throwIfAborted();
+export function showTimeline(scenes: Scene[], target: HTMLDivElement, preview?: ReturnType<typeof modelPreview>,
+  autoplay = false) {
   const sceneSelect = document.createElement('select');
   const trackSelect = document.createElement('select');
   const curveSelect = document.createElement('select');
@@ -12,7 +12,7 @@ export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, 
   localize(sceneSelect, msg('motions'), 'aria-label');
   localize(trackSelect, msg('playbackAssets'), 'aria-label');
   localize(curveSelect, msg('parameters'), 'aria-label');
-  controls.append(sceneSelect, trackSelect, curveSelect);
+  controls.append(sceneSelect, trackSelect);
   const play = document.createElement('button');
   play.type = 'button';
   const timeline = document.createElement('input');
@@ -29,7 +29,16 @@ export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, 
   graph.width = 900;
   graph.height = 300;
   const context = graph.getContext('2d')!;
-  target.append(controls, graph, seek);
+  if (preview) {
+    const curves = document.createElement('details');
+    const summary = document.createElement('summary');
+    localize(summary, msg('parameters'));
+    curves.append(summary, curveSelect, graph);
+    target.append(controls, seek, curves);
+  } else {
+    controls.append(curveSelect);
+    target.append(controls, graph, seek);
+  }
   const options = (select: HTMLSelectElement, values: string[]) => {
     select.replaceChildren(...values.map((label, index) => new Option(label || String(index + 1), String(index))));
     select.disabled = !values.length;
@@ -70,6 +79,7 @@ export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, 
     context.fillStyle = '#dc883c';
     context.fillRect(time / scale * (width - 2), 0, 2, height);
     caption.textContent = `${time + 1} / ${clip.duration} · ${(time / clip.fps).toFixed(2)} s · ${clip.fps} FPS${sampled}`;
+    preview?.show(current, time);
   }
 
   const stop = () => {
@@ -95,6 +105,13 @@ export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, 
     timeline.max = String(clip.duration - 1);
     timeline.value = '0';
     options(trackSelect, clip.tracks.map(track => track.name));
+    if (preview) {
+      const matching = clip.tracks.findIndex(track => preview.matches(track));
+      if (matching >= 0) {
+        trackSelect.selectedIndex = matching;
+        timeline.value = String(Math.max(0, clip.tracks[matching].start));
+      }
+    }
     chooseTrack();
   }
   play.onclick = () => {
@@ -110,5 +127,11 @@ export async function showAnimation(bytes: ArrayBuffer, target: HTMLDivElement, 
   trackSelect.onchange = chooseTrack;
   curveSelect.onchange = paint;
   timeline.oninput = () => { stop(); paint(); };
+  if (preview) {
+    const matching = scenes.findIndex(scene => scene.tracks.some(track => preview.matches(track)));
+    if (matching >= 0) sceneSelect.selectedIndex = matching;
+  }
   chooseScene();
+  if (autoplay && track() && preview?.matches(track())) play.click();
+  return () => { stop(); preview?.clear(); };
 }

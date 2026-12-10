@@ -313,26 +313,44 @@ dialog {
   box-shadow: var(--shadow);
 }
 dialog::backdrop { background: var(--backdrop); }
-#project-viewer { width: min(1000px, 95vw); }
-#project-content { padding: 0 14px 14px; max-height: 74vh; overflow: auto; }
+#project-stage-view {
+  position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; background: var(--surface);
+}
+.project-stage-actions { display: flex; justify-content: end; padding: 4px 8px; }
+#project-stage-content { flex: 1; min-height: 0; overflow: auto; padding: 0 12px 12px; }
+#project-stage-content > .project-document { width: min(100%, 1000px); margin-inline: auto; }
+#project-stage-view[data-image] { background: inherit; }
+#project-stage-view[data-image] #project-stage-content {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+}
+#project-stage-view[data-image] canvas {
+  position: static; width: 100%; height: 100%; min-height: 0; object-fit: contain; cursor: auto; touch-action: auto;
+}
+.workspace[data-project-view] :is(#canvas, #comparison-canvas, #comparison-labels, #hitbox-overlay) { visibility: hidden; }
+.workspace[data-project-view] :is(#panel, #scene-dock, #stage-tools, #append-model, #save-local) { display: none; }
+#project-dock {
+  flex: 0 0 auto; max-height: 34vh; overflow: auto; padding: 0 12px 8px;
+  border-top: 1px solid var(--border); background: var(--surface);
+}
+.project-dock-head { display: flex; align-items: center; justify-content: space-between; min-height: 36px; gap: 8px; }
+.project-dock-head strong { overflow-wrap: anywhere; }
+#project-dock-content .project-curve { width: 100%; max-height: 108px; }
+#project-dock-content .project-timeline-controls { margin-top: 0; }
 .project-image {
   display: grid; place-items: center; min-height: 180px;
   background: repeating-conic-gradient(var(--dot) 0 25%, var(--workspace) 0 50%) center / 20px 20px;
-}
-.project-image canvas {
-  position: static; width: auto; height: auto; max-width: 100%; max-height: 68vh;
-  object-fit: contain; cursor: auto; touch-action: auto;
 }
 .project-timeline-controls, .project-timeline-seek { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .project-timeline-controls select { flex: 1; min-width: 0; }
 .project-timeline-seek input { flex: 1; min-width: 120px; }
 .project-timeline-seek output { font-variant-numeric: tabular-nums; }
-.project-curve { position: static; width: 100%; height: auto; border: 1px solid var(--border); cursor: auto; }
+.project-curve { position: static; width: 100%; height: auto; border: 1px solid var(--border); cursor: auto; touch-action: auto; }
 .project-tree, .project-tree ul { list-style: none; padding-inline-start: 16px; margin: 4px 0; }
 .project-tree details { border: 0; }
 .project-tree summary { cursor: pointer; }
 .project-tree li { padding: 2px 0; overflow-wrap: anywhere; }
 .project-tree strong { margin-inline-end: 12px; }
+.project-tree code { white-space: pre-wrap; overflow-wrap: anywhere; }
 #atlas { width: min(960px, 95vw); }
 #atlas-handle { cursor: grab; touch-action: none; user-select: none; }
 #atlas[data-moving] #atlas-handle { cursor: grabbing; }

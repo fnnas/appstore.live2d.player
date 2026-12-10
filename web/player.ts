@@ -6,6 +6,8 @@ import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './formats/cubism2/runtime';
 import { projectFormat } from '../app/formats/project/format.mjs';
+import { clearProjectStage, prepareProjectDocument, prepareProjectTimeline, readProjectTimeline } from './formats/project-stage';
+import { forProject, type ProjectAnimation, type ProjectBinding } from './formats/project-companions';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -15,6 +17,8 @@ const hitboxOverlay = ui<HTMLCanvasElement>('hitbox-overlay');
 const comparisonCanvas = ui<HTMLCanvasElement>('comparison-canvas');
 const browser = ui<HTMLDialogElement>('browser');
 const atlas = createAtlas();
+let projectDocumentOpen = false;
+let timelineOwner: PlayerModel | undefined;
 class RequestError extends Error {
   constructor(code: string, readonly detail?: string) { super(code); }
 }
@@ -41,7 +45,8 @@ type Source = string | RemoteSource;
 type OpenMode = 'replace' | 'append';
 type OpenRequest = { source: Source; mode: OpenMode };
 type Actor = {
-  model: PlayerModel; session: string; lease: AbortController; display: any; label: string; pixels: number; remote: boolean;
+  model: PlayerModel; source: Source; runtimeSource?: string; session: string; lease: AbortController; display: any;
+  label: string; pixels: number; remote: boolean;
   inspection: ReturnType<typeof inspectResources>;
   diagnostics: ReturnType<typeof measurePreview>;
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
@@ -52,6 +57,7 @@ const modelLimit = 8;
 const scenePixelLimit = 96 * 1024 * 1024;
 let selected: Actor | null = null;
 let desired: OpenRequest | null = null;
+let lastModelRequest: OpenRequest | null = null;
 let importMode: OpenMode = 'replace';
 let frame = 0, previous = 0, toastTimer = 0;
 let lastDiagnostics = -Infinity;
@@ -63,6 +69,7 @@ const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; 
 const comparing = () => compareSaved.size === 2;
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
+  canPlayAudio: () => !projectDocumentOpen,
   selectIdle: () => playIdle(),
   clearMotionSelection: () => {
     if (!selected) return;
@@ -83,7 +90,7 @@ function paintScene(delta: number, debug = true, probe?: { model: PlayerModel; p
       other.zoom = leader.zoom;
       other.panX = leader.panX;
       other.panY = leader.panY;
-      if (leader.track && other.track) {
+      if (leader.track && other.track && !leader.previewPose && !other.previewPose) {
         other.track.time = Math.min(leader.track.time, other.track.duration);
         other.paused = leader.paused || leader.track.time >= other.track.duration;
         other.speed = leader.speed;
@@ -183,7 +190,8 @@ function selectActor(actor: Actor | null) {
     drawControls(actor);
     ui('model-name').textContent = actor.label;
   }
-  ui('model-name').hidden = !actor;
+  if (timelineOwner && timelineOwner !== renderer) clearStageProject();
+  ui('model-name').hidden = !actor && !projectDocumentOpen;
   ui('stage-tools').hidden = !actor;
   ui<HTMLButtonElement>('controls').disabled = !actor;
   updateSaveButton();
@@ -266,10 +274,11 @@ function status(title: MessageKey, text: Text, canPick = true, canRetry = false)
 }
 function setPanel(open: boolean) {
   panelOpen = open;
-  ui('panel').hidden = !open || !renderer;
+  ui('panel').hidden = !open || !renderer || projectDocumentOpen;
   ui('controls').setAttribute('aria-expanded', String(!ui('panel').hidden));
 }
 function stop() {
+  clearStageProject();
   cancelAnimationFrame(frame);
   previous = 0;
   pointers.clear();
@@ -288,6 +297,27 @@ function stop() {
   importNotice();
 }
 
+function clearStageProject() {
+  clearProjectStage();
+  if (projectDocumentOpen) {
+    projectDocumentOpen = false;
+    ui('model-name').hidden = !selected;
+    if (selected) ui('model-name').textContent = selected.label;
+    ui<HTMLButtonElement>('controls').disabled = !selected;
+    setPanel(panelOpen);
+    panelControls.syncSounds();
+  }
+  timelineOwner = undefined;
+}
+
+function stopForGraphics() {
+  if (selected) {
+    lastModelRequest = { source: selected.source, mode: 'replace' };
+  }
+  desired = lastModelRequest;
+  stop();
+}
+
 function importNotice(text?: Text, authorization = false) {
   ui('import-status').hidden = !text;
   localize(ui('import-message'), text ?? '');
@@ -297,6 +327,11 @@ function importNotice(text?: Text, authorization = false) {
 function animate(time: number) {
   if (!renderer) return;
   try {
+    if (projectDocumentOpen) {
+      previous = 0;
+      frame = requestAnimationFrame(animate);
+      return;
+    }
     paintScene(previous ? Math.min((time - previous) / 1000, .05) : 1 / 60);
     if (!document.hidden) {
       for (const actor of cast) {
@@ -312,8 +347,8 @@ function animate(time: number) {
     frame = requestAnimationFrame(animate);
   } catch {
     loading?.abort();
-    stop();
-    status('renderStopped', msg('renderFailed'), true, true);
+    stopForGraphics();
+    status('renderStopped', msg('renderFailed'), true, Boolean(desired));
   }
 }
 function showDiagnostics(actor: Actor) {
@@ -355,59 +390,63 @@ async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
 const buffer = (id: string, asset: number, signal: AbortSignal, inspect: Actor['inspection']) =>
   loadAsset(id, asset, signal, inspect, response => response.arrayBuffer());
 
-async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
-  const start = performance.now();
-  desired = { source: file, mode };
-  const remote = typeof file !== 'string';
-  const filename = remote ? projectFilename(file.url) : file.split('/').at(-1) ?? '';
-  const format = projectFormat(filename);
-  if (graphicsLost && !format) return;
-  if (!format && mode === 'append' && cast.length >= modelLimit) {
-    importNotice(msg('error.scene-full'));
-    return;
+async function readProject(file: Source, signal: AbortSignal) {
+  const response = await fetch(`${base}/api/project`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(typeof file === 'string' ? { path: file } : file), signal
+  });
+  if (!response.ok) {
+    const error = await response.json();
+    throw new RequestError(error.error, error.detail);
   }
-  loading?.abort();
-  const active = loading = new AbortController();
-  const { signal } = active;
-  const message = msg(remote ? 'downloadingResources' : 'checkingResources');
-  if (cast.length) importNotice(message);
-  else status('loadingModel', message, false);
+  return response.arrayBuffer();
+}
+
+function showProjectDocument(filename: string) {
+  projectDocumentOpen = true;
+  pointers.clear();
+  pointerSide = undefined;
+  canvas.classList.remove('dragging');
+  ui('model-name').textContent = filename;
+  ui('model-name').hidden = false;
+  ui('empty').hidden = true;
+  ui<HTMLButtonElement>('controls').disabled = true;
+  setPanel(panelOpen);
+  panelControls.syncSounds();
+  ui('project-stage-close').focus();
+}
+
+async function showStaticProject(file: Source, filename: string, signal: AbortSignal, binding?: ProjectBinding) {
+  const animation = await binding?.animation();
+  const showTimeline = animation && await prepareProjectTimeline(animation.filename, animation.scenes, signal);
+  const show = await prepareProjectDocument(filename, await readProject(file, signal), signal);
+  clearStageProject();
+  show();
+  if (showTimeline) showTimeline(undefined, undefined, true);
+  showProjectDocument(filename);
+  importNotice();
+}
+
+async function openProjectTimeline(animation: ProjectAnimation, signal: AbortSignal, actor?: Actor) {
+  const show = await prepareProjectTimeline(animation.filename, animation.scenes, signal);
+  clearStageProject();
+  if (actor?.model.disposed) actor = undefined;
+  const bound = show(actor);
+  if (bound && actor) {
+    if (actor !== selected) selectActor(actor);
+    timelineOwner = actor.model;
+  } else showProjectDocument(animation.filename);
+  importNotice();
+}
+
+async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSignal) {
+  const start = performance.now();
+  const { id, model, warnings, assets } = await api(typeof source === 'string' ? 'preview' : 'preview-url', source, signal);
   let next: PlayerModel | undefined;
-  let newSession: string | undefined;
   const bitmaps: ImageBitmap[] = [];
   try {
-    let preview;
-    for (const wait of afterGrant ? [0, 180, 480, 900, 1500] : [0]) {
-      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
-      signal.throwIfAborted();
-      try {
-        if (format) {
-          const response = await fetch(`${base}/api/project`, {
-            method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(typeof file === 'string' ? { path: file } : file), signal
-          });
-          if (!response.ok) {
-            const error = await response.json();
-            throw new RequestError(error.error, error.detail);
-          }
-          const viewer = await import('./formats/project-dialog');
-          await viewer.openProjectViewer(filename, await response.arrayBuffer(), signal);
-          if (cast.length) importNotice();
-          else status('openLive2d', msg('openHelp'));
-          return;
-        }
-        preview = await api(remote ? 'preview-url' : 'preview', file, signal);
-        break;
-      }
-      catch (error) {
-        if (!afterGrant || !(error instanceof Error) ||
-            !['grant-required', 'app-denied'].includes(error.message) || wait === 1500) throw error;
-      }
-    }
-    const { id, model, warnings, assets } = preview;
     const diagnostics = measurePreview(start, performance.now() - start);
     const inspection = inspectResources(assets ?? [], code => explain(new RequestError(code)));
-    newSession = id;
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
     if (!gl || gl.isContextLost()) throw Error('webgl');
     const maxTextureSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
@@ -445,7 +484,12 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     }
     if (model.legacy) await loadCubism2(`${base}/vendor/live2d.min.js`);
     signal.throwIfAborted();
-    const [moc] = await Promise.all([buffer(id, model.moc, signal, inspection), loadTextures()]);
+    const [mocResult, texturesResult] = await Promise.allSettled([
+      buffer(id, model.moc, signal, inspection), loadTextures()
+    ]);
+    if (mocResult.status === 'rejected') throw mocResult.reason;
+    if (texturesResult.status === 'rejected') throw texturesResult.reason;
+    const moc = mocResult.value;
     const optionalWarnings: MessageKey[] = [];
     async function optional(asset: number | null, key: MessageKey) {
       if (asset == null) return;
@@ -478,10 +522,148 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     diagnostics.upload = next.textureUploadMs;
     next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
+    return { id, model, warnings, diagnostics, inspection, next, pixels, displayInfo, optionalWarnings, bad };
+  } catch (error) {
+    releaseSession(id);
+    next?.dispose();
+    throw error;
+  } finally {
+    bitmaps.forEach(bitmap => bitmap.close());
+  }
+}
+
+type PreparedRuntime = Awaited<ReturnType<typeof prepareRuntime>>;
+
+async function prepareCompanion(models: string[], mode: OpenMode, signal: AbortSignal) {
+  let sceneLimitError: Error | undefined;
+  for (const path of models) {
+    signal.throwIfAborted();
+    try {
+      return { prepared: await prepareRuntime(path, mode, signal), path };
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof Error) {
+        if (error.message === 'webgl') throw error;
+        if (error.message === 'scene-textures') sceneLimitError = error;
+      }
+    }
+  }
+  if (sceneLimitError) throw sceneLimitError;
+}
+
+async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
+  const remote = typeof file !== 'string';
+  const filename = remote ? projectFilename(file.url) : file.split('/').at(-1) ?? '';
+  const format = projectFormat(filename);
+  if (graphicsLost && !format) return;
+  const modelProject = format === 'cmo3';
+  if (!format && mode === 'append' && cast.length >= modelLimit) {
+    importNotice(msg('error.scene-full'));
+    return;
+  }
+  desired = { source: file, mode };
+  if (!format || modelProject) lastModelRequest = desired;
+  loading?.abort();
+  const active = loading = new AbortController();
+  const { signal } = active;
+  const message = msg(remote ? 'downloadingResources' : 'checkingResources');
+  if (cast.length || projectDocumentOpen) importNotice(message);
+  else status('loadingModel', message, false);
+  let prepared: PreparedRuntime | undefined;
+  let binding: ProjectBinding | undefined;
+  let runtimeSource: string | undefined;
+  let resolvedSource = file;
+  let resolvedProject = filename;
+  let resolvedMode = mode;
+  let standaloneAnimation: ProjectAnimation | undefined;
+  try {
+    for (const wait of afterGrant ? [0, 180, 480, 900, 1500] : [0]) {
+      if (wait) await new Promise(resolve => setTimeout(resolve, wait));
+      signal.throwIfAborted();
+      try {
+        if (modelProject) {
+          if (typeof file === 'string' && !graphicsLost) {
+            const { findProjectCompanions: findCompanions } = await import('./formats/cmo3/companions');
+            binding = await findCompanions(file, folder => api('models', folder, signal),
+              path => readProject(path, signal), signal);
+            if (binding?.models.length) {
+              if (mode === 'append' && cast.length >= modelLimit) throw Error('scene-full');
+              const companion = await prepareCompanion(binding.models, mode, signal);
+              if (companion) {
+                ({ prepared, path: runtimeSource } = companion);
+                break;
+              }
+            }
+          }
+          await showStaticProject(file, filename, signal, binding);
+          return;
+        }
+        if (format) {
+          const bytes = await readProject(file, signal);
+          const scenes = await readProjectTimeline(filename, bytes);
+          if (!scenes) {
+            const show = await prepareProjectDocument(filename, bytes, signal);
+            clearStageProject();
+            show();
+            showProjectDocument(filename);
+          } else {
+            const animation = { filename, scenes };
+            if (format === 'ctmp3') {
+              await openProjectTimeline(animation, signal, selected ?? undefined);
+              return;
+            }
+            const { findModelProject, matchAnimationActors, referencedModels } = await import('./formats/animation-projects');
+            signal.throwIfAborted();
+            const references = referencedModels(animation);
+            const linked = typeof file === 'string' && !graphicsLost
+              ? await findModelProject(file, animation, folder => api('models', folder, signal),
+                path => readProject(path, signal), signal)
+              : [];
+            const { current, hasMatches } = matchAnimationActors(file, animation, linked, cast, selected);
+            if (current) {
+              await openProjectTimeline(forProject(animation, current.reference), signal, current.actor);
+              return;
+            }
+            if (!hasMatches && references.size === 1 && linked.length === 1 && linked[0].models.length &&
+                cast.length < modelLimit) {
+              const target = linked[0];
+              const candidate = { models: target.models, animation: async () => target.animation };
+              standaloneAnimation = animation;
+              const animationMode = cast.length ? 'append' : mode;
+              const companion = await prepareCompanion(candidate.models, animationMode, signal);
+              if (companion) {
+                binding = candidate;
+                ({ prepared, path: runtimeSource } = companion);
+                resolvedSource = target.project ?? companion.path;
+                resolvedProject = target.reference;
+                resolvedMode = animationMode;
+                break;
+              }
+            }
+            const fallback = !references.size && selected &&
+              Boolean(selected.model.spec.legacy) === (format === 'canx') ? selected : undefined;
+            await openProjectTimeline(animation, signal, fallback);
+            return;
+          }
+          importNotice();
+          return;
+        }
+        prepared = await prepareRuntime(file, mode, signal);
+        break;
+      }
+      catch (error) {
+        if (!afterGrant || !(error instanceof Error) ||
+            !['grant-required', 'app-denied'].includes(error.message) || wait === 1500) throw error;
+      }
+    }
+    signal.throwIfAborted();
+    if (!prepared) throw Error('not-model');
+    const { id, model, warnings, diagnostics, inspection, next, pixels, displayInfo, optionalWarnings, bad } = prepared;
+    clearStageProject();
     const wasEmpty = !cast.length;
-    if (mode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
+    if (resolvedMode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
-    const actor: Actor = { model: next, session: id, lease: new AbortController(), display: displayInfo,
+    const actor: Actor = { model: next, source: resolvedSource, runtimeSource, session: id, lease: new AbortController(), display: displayInfo,
       pixels, label, remote, inspection, diagnostics, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
@@ -494,8 +676,8 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       next.zoom = .63;
     }
     cast.push(actor);
-    next = undefined;
-    newSession = undefined;
+    if (standaloneAnimation) lastModelRequest = { source: resolvedSource, mode: resolvedMode };
+    prepared = undefined;
     ui('empty').hidden = true;
     importNotice();
     selectActor(actor);
@@ -510,13 +692,40 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       return t('missingOptionalAssets', { assets: list + (missing.length > 3 ? '…' : '') });
     });
     playIdle(actor);
+    const initialMotionRequest = actor.motionRequest;
+    if (binding) {
+      try {
+        const animation = await binding.animation();
+        if (animation) {
+          const show = await prepareProjectTimeline(animation.filename, animation.scenes, signal);
+          if (selected === actor && !actor.model.disposed && actor.motionRequest === initialMotionRequest) {
+            if (show(actor, resolvedProject)) timelineOwner = actor.model;
+          }
+        }
+      } catch (error) {
+        if (!signal.aborted) toast(explain(error));
+      }
+    }
   } catch (error) {
+    if (standaloneAnimation && !signal.aborted) {
+      try {
+        await openProjectTimeline(standaloneAnimation, signal);
+        return;
+      } catch (fallback) { error = fallback; }
+    }
+    const sceneLimit = error instanceof Error && ['scene-textures', 'scene-full'].includes(error.message);
+    if (binding && !signal.aborted && !sceneLimit) {
+      try {
+        await showStaticProject(file, filename, signal, binding);
+        return;
+      } catch (fallback) { error = fallback; }
+    }
     if (!signal.aborted) {
       const canGrant = !remote && error instanceof Error && ['grant-required', 'app-denied'].includes(error.message);
       const message = canGrant && typeof file === 'string'
         ? msg('grantFolderHelp', { folder: parentFolder(file).split('/').at(-1) ?? '' })
         : explain(error);
-      if (cast.length) importNotice(message, canGrant);
+      if (cast.length || projectDocumentOpen) importNotice(message, canGrant);
       else {
         status('openFailed', message, true, true);
         localize(ui('choose'), msg(canGrant ? 'authorizeModelFolder' : 'chooseAnotherModel'));
@@ -527,9 +736,10 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     }
   } finally {
     active.abort();
-    if (newSession) releaseSession(newSession);
-    next?.dispose();
-    bitmaps.forEach(bitmap => bitmap.close());
+    if (prepared) {
+      releaseSession(prepared.id);
+      prepared.next.dispose();
+    }
   }
 }
 
@@ -562,6 +772,7 @@ function highlight(scope: string, selected?: HTMLElement) {
 }
 async function playMotion(entry: any, actor = selected, idle = false) {
   if (!actor) return;
+  if (idle && timelineOwner === actor.model) return;
   const { model, session, lease: { signal } } = actor;
   const stamp = ++actor.motionRequest;
   panelControls.activateAudio(model);
@@ -569,6 +780,7 @@ async function playMotion(entry: any, actor = selected, idle = false) {
     const data = await buffer(session, entry.asset, signal, actor.inspection);
     if (stamp !== actor.motionRequest || signal.aborted || (idle && !panelControls.idle(model))) return;
     model.motion(data, entry, idle);
+    if (!idle && timelineOwner === model) clearStageProject();
     actor.motion = idle ? undefined : entry;
     panelControls.started(entry.name, model);
     if (!idle) panelControls.setPause(false, model);
@@ -935,7 +1147,7 @@ canvas.addEventListener('webglcontextlost', event => {
   event.preventDefault();
   graphicsLost = true;
   loading?.abort();
-  stop();
+  stopForGraphics();
   status('graphicsLost', msg('waitingForGraphics'), false);
 });
 canvas.addEventListener('webglcontextrestored', () => {
@@ -946,6 +1158,7 @@ canvas.addEventListener('webglcontextrestored', () => {
     gl.getError();
   }
   graphicsLost = false;
+  desired = lastModelRequest;
   status('graphicsRestored', msg('reloadAvailable'), true, Boolean(desired));
 });
 document.addEventListener('visibilitychange', () => {
@@ -957,6 +1170,28 @@ function browse(mode: OpenMode, source: 'nas' | 'url' = 'nas') {
   void folders(source);
 }
 ui('open').onclick = () => browse('replace');
+function closeProjectDocument() {
+  clearStageProject();
+  importNotice();
+  if (selected) canvas.focus();
+  else {
+    lastModelRequest = null;
+    ui('open').focus();
+    status('openLive2d', msg('openHelp'));
+  }
+}
+ui('project-stage-close').onclick = closeProjectDocument;
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.defaultPrevented && projectDocumentOpen && !document.querySelector('dialog[open]')) {
+    event.preventDefault();
+    closeProjectDocument();
+  }
+});
+ui('project-dock-close').onclick = () => {
+  const actor = selected;
+  clearStageProject();
+  if (actor && !actor.model.track) playIdle(actor);
+};
 ui('append-model').onclick = () => browse('append');
 ui('compare-models').onclick = () => {
   setComparison(!comparing());
@@ -983,6 +1218,7 @@ motionFile.onchange = async () => {
     if (actor.lease.signal.aborted || stamp !== actor.motionRequest) return;
     const name = file.name.replace(extension, '');
     actor.model.motion(bytes, { name }, false);
+    if (timelineOwner === actor.model) clearStageProject();
     actor.motion = undefined;
     panelControls.started(name, actor.model);
     panelControls.setPause(false, actor.model);
@@ -1003,6 +1239,7 @@ ui('remove-character').onclick = () => {
   if (!selected) return;
   const index = cast.indexOf(selected);
   if (cast.length === 1) {
+    lastModelRequest = null;
     stop();
     status('openLive2d', msg('openHelp'));
   } else {

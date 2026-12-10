@@ -31,6 +31,12 @@
         <canvas id="hitbox-overlay" aria-hidden="true" hidden></canvas>
         <canvas id="comparison-canvas" aria-hidden="true" hidden></canvas>
         <div id="comparison-labels" hidden><span></span><span></span></div>
+        <section id="project-stage-view" aria-labelledby="model-name" hidden>
+          <div class="project-stage-actions">
+            <button id="project-stage-close" class="quiet close" type="button" data-i18n-aria-label="close" data-i18n-title="close">×</button>
+          </div>
+          <div id="project-stage-content"></div>
+        </section>
         <div id="empty" class="empty">
           <div class="empty-mark"><img src="/app/appstore-live2d-player/icon.png" alt="" width="54" height="54"></div>
           <strong id="empty-title" data-i18n="openLive2d"></strong>
@@ -209,6 +215,13 @@
         </section>
       </aside>
     </div>
+    <section id="project-dock" aria-labelledby="project-dock-title" hidden>
+      <div class="project-dock-head">
+        <strong id="project-dock-title"></strong>
+        <button id="project-dock-close" class="quiet close" type="button" data-i18n-aria-label="close">×</button>
+      </div>
+      <div id="project-dock-content"></div>
+    </section>
     <section id="scene-dock" data-i18n-aria-label="sceneCharacters" hidden>
       <div id="scene-cast" role="group" data-i18n-aria-label="selectCharacter"></div>
       <div class="scene-actions">
@@ -222,10 +235,6 @@
       </div>
     </section>
   </main>
-  <dialog id="project-viewer" aria-labelledby="project-title">
-    <div class="browser-head"><strong id="project-title"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
-    <div id="project-content"></div>
-  </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
     <div id="atlas-handle" class="browser-head"><strong id="atlas-title" data-i18n="textureAtlas"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
     <div class="control-section control-row">

@@ -30,7 +30,7 @@ function labels(entries: unknown): Map<string, Label> {
 }
 
 export function createControls({
-  toast, selectIdle, clearMotionSelection, stage, canvas, paintScene, sceneSize
+  toast, selectIdle, clearMotionSelection, stage, canvas, paintScene, sceneSize, canPlayAudio
 }: {
   toast: (message: Text) => void;
   selectIdle: () => void;
@@ -39,6 +39,7 @@ export function createControls({
   canvas: HTMLCanvasElement;
   paintScene: () => HTMLCanvasElement;
   sceneSize: () => number;
+  canPlayAudio: () => boolean;
 }) {
   let model: PlayerModel | null = null;
   let display: Record<string, Map<string, Label>> = {};
@@ -156,7 +157,7 @@ export function createControls({
     const { audio } = sound;
     const time = track.time;
     const validTime = Number.isFinite(audio.duration) && time < audio.duration;
-    const shouldPlay = !document.hidden && !owner.paused && time < track.duration &&
+    const shouldPlay = canPlayAudio() && !document.hidden && !owner.paused && !owner.previewPose && time < track.duration &&
       (!Number.isFinite(audio.duration) || validTime);
     if (validTime && (force || Math.abs(audio.currentTime - time) > .22)) audio.currentTime = time;
     if (!shouldPlay) audio.pause();
@@ -725,6 +726,7 @@ export function createControls({
 
   return {
     bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart,
+    syncSounds() { for (const owner of sounds.keys()) syncAudio(owner); },
     idle: (owner: PlayerModel) => prefs(owner).idle,
     tick(time: number) {
       for (const owner of sounds.keys()) syncAudio(owner);

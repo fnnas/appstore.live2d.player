@@ -2,8 +2,8 @@ import { field, number, readProjectXml, value } from '../caff/archive';
 
 export type Point = { frame: number; value: number };
 export type Key = Point & { incoming: Point; outgoing: Point; type: string };
-export type Curve = { name: string; keys: Key[] };
-export type Track = { name: string; start: number; offset: number; duration: number; curves: Curve[] };
+export type Curve = { id: string; name: string; keys: Key[] };
+export type Track = { name: string; start: number; offset: number; duration: number; curves: Curve[]; modelFile?: string };
 export type Scene = { name: string; fps: number; duration: number; tracks: Track[] };
 
 const children = (node: Element | undefined) => Array.from(node?.children ?? []);
@@ -15,6 +15,13 @@ export async function readAnimation(bytes: ArrayBuffer): Promise<Scene[]> {
   const scenes = children(field(animation, '_scenes'));
   if (!scenes.length) throw Error('invalid-project');
   const output: Scene[] = [];
+  const models = new Map<string, string>();
+  for (const entry of root.getElementsByTagName('CResource_Linked_Model')) {
+    const resource = field(resolve(entry), 'super');
+    const guid = resolve(field(resource, 'guid'))?.getAttribute('uuid');
+    const filename = (value(resource, 'srcFile') || value(resource, 'name')).split(/[\\/]/).at(-1);
+    if (guid && filename && /\.cmo3$/i.test(filename)) models.set(guid, filename);
+  }
   let totalKeys = 0;
   for (const entry of scenes.slice(0, 128)) {
     const scene = resolve(entry);
@@ -25,7 +32,9 @@ export async function readAnimation(bytes: ArrayBuffer): Promise<Scene[]> {
     for (const link of children(field(field(scene, 'trackSourceSet'), '_sources')).slice(0, 256)) {
       const track = resolve(link);
       if (track?.tagName !== 'CMvTrack_Live2DModel_Source') continue;
-      const trackInfo = field(field(track, 'super'), 'super');
+      const linked = field(track, 'super');
+      const trackInfo = field(linked, 'super');
+      const guid = resolve(field(linked, '_resourceGuid'))?.getAttribute('uuid');
       const curves: Curve[] = [];
       for (const effectName of ['keyParamEffect', 'partsVisibleEffect', 'lipSyncEffect', 'eyeBlinkEffect']) {
         const effect = resolve(field(track, effectName));
@@ -51,11 +60,12 @@ export async function readAnimation(bytes: ArrayBuffer): Promise<Scene[]> {
             return [{ frame, value, incoming: control('prev'), outgoing: control('next'),
               type: resolve(types[index])?.getAttribute('v') ?? 'LINEAR' }];
           }).sort((a, b) => a.frame - b.frame);
-          if (keys.length) curves.push({ name: `${value(meta, 'name') || id} · ${id}`, keys });
+          if (keys.length) curves.push({ id, name: `${value(meta, 'name') || id} · ${id}`, keys });
         }
       }
       tracks.push({ name: value(trackInfo, 'name'), start: number(trackInfo, 'start'),
-        offset: number(trackInfo, 'internalOffset'), duration: number(trackInfo, 'duration', duration), curves });
+        offset: number(trackInfo, 'internalOffset'), duration: number(trackInfo, 'duration', duration),
+        curves, modelFile: guid ? models.get(guid) : undefined });
     }
     output.push({ name: value(scene, 'sceneName'), fps, duration, tracks });
   }

@@ -313,6 +313,7 @@ test('saving a remote model reuses cached assets and checks access to the select
       'x-trim-isadmin': String(admin) }, body: JSON.stringify(body)
   });
   const preview = await (await post('preview-url', { url: modelUrl, allowPrivate: true })).json();
+  assert.equal(preview.assets[preview.model.userData].type, 'userData');
   const route = `preview/${preview.id}/save`;
   const save = (destination = folder, uid, admin) => post(route, { path: destination }, uid, admin);
   assert.equal((await save(folder, 2000)).status, 404);
@@ -360,9 +361,10 @@ test('saving a remote model reuses cached assets and checks access to the select
   assert.deepEqual(await Promise.all(copied.assets.map(asset => files.read(asset.file, 1000).then(String))), [
     mocUrl, textureUrl, secondTextureUrl,
     'https://assets.example/happy.exp3.json', 'https://assets.example/stare.motion3.json', 'https://assets.example/voice.ogg',
-    'https://assets.example/demo.motionsync3.json'
+    'https://assets.example/demo.motionsync3.json', 'https://assets.example/demo.userdata3.json'
   ]);
   assert.equal(copied.assets[copied.model.motionSync].type, 'motionSync');
+  assert.equal(copied.assets[copied.model.userData].type, 'userData');
   const reopened = await (await post('preview', { path: saved })).json();
   assert.deepEqual(reopened.warnings, []);
   assert.equal((await post(`preview/${reopened.id}/save`, { path: folder })).status, 404);

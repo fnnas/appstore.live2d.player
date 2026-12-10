@@ -24,6 +24,7 @@
   "drawOrder": "Draw order",
   "invertedMasks": "Inverted masks",
   "clippingMasks": "Clipping masks",
+  "meshUserData": "Mesh user data",
   "noPartMeshes": "This part has no meshes.",
   "physicsInput": "Physics input",
   "physicsOutput": "Physics output",

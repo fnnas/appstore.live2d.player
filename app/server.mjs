@@ -354,6 +354,7 @@ export function createPlayerServer({
     if (!exists(model.pose)) model.pose = null;
     if (!exists(model.displayInfo)) model.displayInfo = null;
     if (!exists(model.motionSync)) model.motionSync = null;
+    if (!exists(model.userData)) model.userData = null;
     return { id: openSession(uid, file, resources, inventory), model, warnings, assets: inventory };
   }
 

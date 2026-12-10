@@ -24,6 +24,7 @@
   "drawOrder": "Порядок отрисовки",
   "invertedMasks": "Инвертированные маски",
   "clippingMasks": "Маски отсечения",
+  "meshUserData": "Пользовательские данные сетки",
   "noPartMeshes": "У этой части нет сеток.",
   "physicsInput": "Вход физики",
   "physicsOutput": "Выход физики",

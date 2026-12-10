@@ -431,10 +431,10 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       try { return await buffer(id, asset, signal, inspection); }
       catch { optionalWarnings.push(key); }
     }
-    const [physics, pose, metadata] = await Promise.all([
-      optional(model.physics, 'physics'), optional(model.pose, 'pose'), optional(model.displayInfo, 'parameterNames')
+    const [physics, pose, metadata, motionSync, userData] = await Promise.all([
+      optional(model.physics, 'physics'), optional(model.pose, 'pose'), optional(model.displayInfo, 'parameterNames'),
+      optional(model.motionSync, 'motionSync'), optional(model.userData, 'meshUserData')
     ]);
-    const motionSync = await optional(model.motionSync, 'motionSync');
     let displayInfo;
     if (metadata) {
       try { displayInfo = JSON.parse(new TextDecoder().decode(metadata)); }
@@ -447,6 +447,13 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
     const bad = next.load(moc, bitmaps, physics, pose);
     next.setPartNames(displayInfo?.Parts);
+    if (userData) {
+      try { next.setMeshUserData(userData); }
+      catch {
+        optionalWarnings.push('meshUserData');
+        inspection.update(model.userData, undefined, 'invalid-json');
+      }
+    }
     diagnostics.upload = next.textureUploadMs;
     next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');

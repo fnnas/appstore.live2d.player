@@ -24,6 +24,7 @@
   "drawOrder": "繪製順序",
   "invertedMasks": "反向遮罩",
   "clippingMasks": "裁剪遮罩",
+  "meshUserData": "網格使用者資料",
   "noPartMeshes": "此部件沒有網格。",
   "physicsInput": "物理輸入",
   "physicsOutput": "物理輸出",

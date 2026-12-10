@@ -832,6 +832,13 @@ try {
     const row = document.querySelector('.model-field:has([title="ParamA"])');
     return Number(row?.querySelector('input[type="number"]').value) > .04;
   }, null, { timeout: 15000 }).catch(error => { throw Error(`${error.message}\n${errors.join('\n')}`); });
+  await page.goto(await modelUrl('Haru'), { waitUntil: 'domcontentloaded' });
+  await waitForModel('Haru');
+  await page.locator('#controls').click();
+  await page.locator('#model-tab').click();
+  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#model-settings details').evaluateAll(details => details.forEach(detail => { detail.open = true; }));
+  await page.locator('.part-details').getByText('网格用户数据 · tai', { exact: true }).first().waitFor();
   await page.close();
 
   const cachePage = await browser.newPage({ extraHTTPHeaders: auth });

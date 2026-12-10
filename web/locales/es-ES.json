@@ -24,6 +24,7 @@
   "drawOrder": "Orden de dibujo",
   "invertedMasks": "Máscaras invertidas",
   "clippingMasks": "Máscaras de recorte",
+  "meshUserData": "Datos de usuario de la malla",
   "noPartMeshes": "Esta parte no tiene mallas.",
   "physicsInput": "Entrada de física",
   "physicsOutput": "Salida de física",

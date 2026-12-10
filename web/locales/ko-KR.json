@@ -24,6 +24,7 @@
   "drawOrder": "描畫 順序",
   "invertedMasks": "反轉 마스크",
   "clippingMasks": "잘라내기 마스크",
+  "meshUserData": "格子 使用者 資料",
   "noPartMeshes": "이 部品에는 格子가 없습니다.",
   "physicsInput": "物理 入力",
   "physicsOutput": "物理 出力",

@@ -203,16 +203,17 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     .filter(area => typeof area?.Name === 'string' && typeof area.Id === 'string')
     .map(({ Name, Id }) => ({ name: Name.slice(0, 120), id: Id.slice(0, 128) }));
   const motionSync = optionalAsset(refs.MotionSync, 'motionSync');
+  const userData = optionalAsset(refs.UserData, 'userData');
   const name = legacy && typeof json.name === 'string' && json.name.trim() ? json.name.trim().slice(0, 120)
     : filename.replace(/(?:\.model[2-5]?)?\.json$/i, '') || 'Live2D';
-  const model = { name, moc, textures, physics, pose, displayInfo, motionSync, expressions, motions, hitAreas,
+  const model = { name, moc, textures, physics, pose, displayInfo, motionSync, userData, expressions, motions, hitAreas,
     eyes: legacy ? ['PARAM_EYE_L_OPEN', 'PARAM_EYE_R_OPEN'] : ids('EyeBlink'),
     lips: legacy ? ['PARAM_MOUTH_OPEN_Y'] : ids('LipSync') };
   if (legacy) Object.assign(model, { legacy, initParams: array(json.init_param).slice(0, 512),
     initParts: array(json.init_parts_visible).slice(0, 512) });
   if (!copy) return { assets, model };
   return { assets, model, copy: localCopy(json, refs, model, assets, {
-    UserData: optionalAsset(refs.UserData, 'userData'),
+    UserData: userData,
     MotionSync: motionSync
   }, legacy) };
 }

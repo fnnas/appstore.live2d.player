@@ -136,6 +136,7 @@ export class PlayerModel extends CubismUserModel {
   private framingExcluded = new Set<number>();
   private drawableParts: number[] = [];
   private partNames: string[] = [];
+  private meshUserData = new Map<string, string[]>();
   private partBoxes: PartBox[] = [];
   private meshEdges = new Map<number, Uint16Array>();
   blink = true;
@@ -400,13 +401,33 @@ export class PlayerModel extends CubismUserModel {
     const model = this.getModel();
     const order = model.getRenderOrders();
     const masks = model.getDrawableMasks();
-    return this.drawableParts.flatMap((owner, index) => owner === part ? [{
-      id: String(model.getDrawableId(index).getString()),
-      order: order[index],
-      texture: model.getDrawableTextureIndex(index),
-      masks: Array.from(masks[index] ?? [], mask => String(model.getDrawableId(mask).getString())),
-      inverted: model.getDrawableInvertedMaskBit(index)
-    }] : []).sort((left, right) => right.order - left.order);
+    return this.drawableParts.flatMap((owner, index) => {
+      if (owner !== part) return [];
+      const id = String(model.getDrawableId(index).getString());
+      return [{
+        id, order: order[index], texture: model.getDrawableTextureIndex(index),
+        masks: Array.from(masks[index] ?? [], mask => String(model.getDrawableId(mask).getString())),
+        inverted: model.getDrawableInvertedMaskBit(index), userData: this.meshUserData.get(id) ?? []
+      }];
+    }).sort((left, right) => right.order - left.order);
+  }
+
+  setMeshUserData(bytes: ArrayBuffer) {
+    const data = JSON.parse(new TextDecoder().decode(bytes));
+    if (data?.Version !== 3 || !Array.isArray(data.UserData)) throw Error('invalid-json');
+    const model = this.getModel();
+    const meshes = new Set(Array.from({ length: model.getDrawableCount() },
+      (_, index) => String(model.getDrawableId(index).getString())));
+    this.meshUserData.clear();
+    for (const entry of data.UserData.slice(0, 8192)) {
+      if (entry?.Target !== 'ArtMesh' || !meshes.has(entry.Id) || typeof entry.Value !== 'string') continue;
+      const value = entry.Value.trim().slice(0, 1024);
+      const values = this.meshUserData.get(entry.Id) ?? [];
+      if (value && values.length < 8 && !values.includes(value)) {
+        values.push(value);
+        this.meshUserData.set(entry.Id, values);
+      }
+    }
   }
 
   getTextureMeshes() {

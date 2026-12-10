@@ -24,6 +24,7 @@
   "drawOrder": "Zeichenreihenfolge",
   "invertedMasks": "Invertierte Masken",
   "clippingMasks": "Schnittmasken",
+  "meshUserData": "Mesh-Benutzerdaten",
   "noPartMeshes": "Dieses Teil hat keine Netze.",
   "physicsInput": "Physikeingang",
   "physicsOutput": "Physikausgang",

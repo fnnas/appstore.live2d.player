@@ -24,6 +24,7 @@
   "drawOrder": "描畫順",
   "invertedMasks": "反轉マスク",
   "clippingMasks": "切拔きマスク",
+  "meshUserData": "網目の利用者データ",
   "noPartMeshes": "此の部品に網目はありませぬ。",
   "physicsInput": "物理入力",
   "physicsOutput": "物理出力",

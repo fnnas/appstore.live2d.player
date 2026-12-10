@@ -24,6 +24,7 @@
   "drawOrder": "Ordre de dessin",
   "invertedMasks": "Masques inversés",
   "clippingMasks": "Masques de découpe",
+  "meshUserData": "Données utilisateur du maillage",
   "noPartMeshes": "Cette pièce ne contient aucun maillage.",
   "physicsInput": "Entrée physique",
   "physicsOutput": "Sortie physique",

@@ -24,6 +24,7 @@
   "drawOrder": "Ordine di disegno",
   "invertedMasks": "Maschere invertite",
   "clippingMasks": "Maschere di ritaglio",
+  "meshUserData": "Dati utente della mesh",
   "noPartMeshes": "Questa parte non ha mesh.",
   "physicsInput": "Ingresso fisico",
   "physicsOutput": "Uscita fisica",

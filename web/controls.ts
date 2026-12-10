@@ -442,6 +442,7 @@ export function createControls({
         appendInspection(body, () => `${mesh.id} · ${t('drawOrder')} ${mesh.order} · ${t('resourceTexture')} ${mesh.texture}`);
         if (mesh.masks.length) appendInspection(body, () =>
           `${t(mesh.inverted ? 'invertedMasks' : 'clippingMasks')} ${mesh.masks.join(', ')}`);
+        for (const value of mesh.userData) appendInspection(body, () => `${t('meshUserData')} · ${value}`);
       }
       if (!meshes.length) appendInspection(body, msg('noPartMeshes'));
     };

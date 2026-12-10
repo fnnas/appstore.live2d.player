@@ -6,7 +6,7 @@ export function coordinates(node: Element | undefined, key: string) {
   return list.split(/\s+/).map(Number);
 }
 
-function drawTriangle(ctx: CanvasRenderingContext2D, image: ImageBitmap, source: number[], target: number[]) {
+export function drawTriangle(ctx: CanvasRenderingContext2D, image: ImageBitmap, source: number[], target: number[]) {
   const [u0, v0, u1, v1, u2, v2] = source;
   const [x0, y0, x1, y1, x2, y2] = target;
   const du1 = u1 - u0, dv1 = v1 - v0, du2 = u2 - u0, dv2 = v2 - v0;

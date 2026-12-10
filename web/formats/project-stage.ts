@@ -42,10 +42,16 @@ function documentView() {
 
 export async function prepareProjectDocument(filename: string, bytes: ArrayBuffer, signal: AbortSignal) {
   const view = documentView();
+  let release: (() => void) | undefined;
   switch (projectFormat(filename)) {
     case 'cmo3': {
       const { showProjectModel } = await import('./cmo3/view');
       await showProjectModel(bytes, view, signal);
+      break;
+    }
+    case 'cmox': {
+      const { showLegacyModel } = await import('./cmox/view');
+      release = await showLegacyModel(bytes, view, signal);
       break;
     }
     case 'cmp3': {
@@ -61,6 +67,7 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
     default: throw Error('invalid-project');
   }
   if (signal.aborted) {
+    release?.();
     signal.throwIfAborted();
   }
   return () => {
@@ -71,6 +78,7 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
       if (wrapper !== view && wrapper?.classList.contains('project-image') && !wrapper.childElementCount) wrapper.remove();
       if (view.childElementCount) showDock(filename, view, false);
     } else showMain(view);
+    dispose = release;
   };
 }
 

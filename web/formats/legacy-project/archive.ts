@@ -54,5 +54,5 @@ export function readLegacyArchive(input: ArrayBuffer) {
     if (entry.method === 0 && entry.size === entry.compressed) return stored;
     throw bad();
   }
-  return { read };
+  return { read, has: (name: string) => files.has(name) };
 }

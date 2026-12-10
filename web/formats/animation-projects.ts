@@ -8,7 +8,7 @@ type SceneActor = { source: ProjectSource; runtimeSource?: string; model: { spec
 
 export async function findModelProject(file: string, animation: ProjectAnimation, list: ListProjectFolder,
   read: ReadProjectFile, signal: AbortSignal) {
-  const format = 'cmo3';
+  const format = projectFormat(animation.filename) === 'canx' ? 'cmox' : 'cmo3';
   const references = new Set([...referencedModels(animation)].filter(name => projectFormat(name) === format));
   if (!references.size) return [];
   const files = await projectFiles(file, list, signal, false);
@@ -20,12 +20,14 @@ export async function findModelProject(file: string, animation: ProjectAnimation
   const results: LinkedProject[] = [];
   for (const entry of linked.slice(0, 8)) {
     const matching = forProject(animation, entry.name);
-    const binding = await (await import('./cmo3/companions')).findProjectCompanions(entry.path, list, read, signal);
+    const binding = format === 'cmox'
+      ? await (await import('./cmox/companions')).findLegacyProjectCompanions(entry.path, list, read, signal, matching)
+      : await (await import('./cmo3/companions')).findProjectCompanions(entry.path, list, read, signal);
     results.push({ project: entry.path, reference: entry.name, animation: matching, models: binding?.models ?? [] });
   }
   if (!results.length && references.size === 1) {
     const reference = [...references][0];
-    const { exportedModelNames } = await import('./cmo3/companions');
+    const { exportedModelNames } = format === 'cmox' ? await import('./cmox/companions') : await import('./cmo3/companions');
     const models = modelCandidates(directories, exportedModelNames(sourceModelName(reference)));
     if (models.length) results.push({ reference, animation: forProject(animation, reference), models });
   }

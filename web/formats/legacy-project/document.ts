@@ -2,7 +2,7 @@ import { readLegacyArchive } from './archive';
 
 type Numbers = Int32Array | Float32Array | Float64Array;
 export type LegacyNode = {
-  tag: string; name: string; id: string; text: string; children: LegacyNode[]; numbers?: Numbers;
+  tag: string; name: string; id: string; text: string; children: LegacyNode[]; numbers?: Numbers; anchor?: [number, number];
 };
 const invalid = () => Error('invalid-project');
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -89,6 +89,10 @@ function readDocument(input: Uint8Array) {
         const key = readText(), value = readText();
         if (key === 'n') node.name = value;
         else if (key === 'xid') node.id = value;
+        else if (node.tag === 'BezierPt' && key === 'an') {
+          const [x, y] = value.split(',').map(Number);
+          if (Number.isFinite(x) && Number.isFinite(y)) node.anchor = [x, y];
+        }
       } else if (code === 4) node.text = readText();
       else if (code >= 6 && code <= 8) {
         node.numbers = (code === 6 ? ints : code === 7 ? floats : doubles)[variable()];

@@ -556,7 +556,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
   const filename = remote ? projectFilename(file.url) : file.split('/').at(-1) ?? '';
   const format = projectFormat(filename);
   if (graphicsLost && !format) return;
-  const modelProject = format === 'cmo3';
+  const modelProject = format === 'cmo3' || format === 'cmox';
   if (!format && mode === 'append' && cast.length >= modelLimit) {
     importNotice(msg('error.scene-full'));
     return;
@@ -583,7 +583,9 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       try {
         if (modelProject) {
           if (typeof file === 'string' && !graphicsLost) {
-            const { findProjectCompanions: findCompanions } = await import('./formats/cmo3/companions');
+            const findCompanions = format === 'cmo3'
+              ? (await import('./formats/cmo3/companions')).findProjectCompanions
+              : (await import('./formats/cmox/companions')).findLegacyProjectCompanions;
             binding = await findCompanions(file, folder => api('models', folder, signal),
               path => readProject(path, signal), signal);
             if (binding?.models.length) {

@@ -571,7 +571,7 @@ export function createControls({
     input('pose-enabled').disabled = !model.hasPose;
     const hasIdle = model.spec.motions.some((group: any) => /^idle$/i.test(group.name));
     input('auto-idle').disabled = !hasIdle;
-    element('physics-forces').hidden = !model.hasPhysics;
+    element('physics-forces').hidden = !model.hasPhysicsForces;
     const sound = model.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.sound != null));
     element('audio-controls').hidden = !sound;
     element('lip-control').hidden = !model.lipIds.length && !model.hasMotionSync;

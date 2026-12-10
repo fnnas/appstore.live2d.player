@@ -77,9 +77,11 @@ jobs:
           node --input-type=commonjs >> "$GITHUB_OUTPUT" <<'NODE'
           const { name, sha256 } = require('./scripts/cubism-sdk.json');
           const motion = require('./scripts/motion-sync-sdk.json');
+          const legacy = require('./scripts/cubism2-sdk.json');
           console.log(`archive=.cache/${name}.zip`);
           console.log(`motion_archive=.cache/${motion.name}.zip`);
-          console.log(`cache_key=${name}-${sha256}-${motion.sha256}`);
+          console.log(`legacy_core=.cache/${legacy.file}`);
+          console.log(`cache_key=${name}-${sha256}-${motion.sha256}-${legacy.sha256}`);
           NODE
 
       - name: Cache Cubism SDK archive
@@ -88,6 +90,7 @@ jobs:
           path: |
             ${{ steps.cubism.outputs.archive }}
             ${{ steps.cubism.outputs.motion_archive }}
+            ${{ steps.cubism.outputs.legacy_core }}
           key: cubism-web-${{ steps.cubism.outputs.cache_key }}
 
       - name: Install dependencies

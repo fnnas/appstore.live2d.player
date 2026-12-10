@@ -7,9 +7,12 @@ import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 
 const { values, positionals } = parseArgs({
-  options: { sign: { type: 'boolean' }, output: { type: 'string' } }, allowPositionals: true
+  options: { sign: { type: 'boolean' }, output: { type: 'string' } },
+  allowPositionals: true
 });
-if (positionals.length > 1) throw Error('Usage: npm run build -- [--sign] [--output FPK path] [Cubism SDK archive]');
+if (positionals.length > 1) {
+  throw Error('Usage: npm run build -- [--sign] [--output FPK path] [Cubism SDK archive]');
+}
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 process.chdir(root);
 function readBuildRevision() {
@@ -63,6 +66,23 @@ if (!syncArchive) {
 if (createHash('sha256').update(syncArchive).digest('hex') !== sync.sha256) throw Error('Invalid MotionSync Plugin checksum');
 run(python, ['-m', 'zipfile', '-e', syncZip, cache]);
 const motionSdk = path.join(cache, sync.name);
+const legacy = JSON.parse(await readFile(new URL('./cubism2-sdk.json', import.meta.url), 'utf8'));
+const legacyFile = path.join(cache, legacy.file);
+const legacyCore = await readFile(legacyFile).catch(async error => {
+  if (error.code !== 'ENOENT') throw error;
+  const response = await fetch(legacy.url, { signal: AbortSignal.timeout(120000) });
+  if (!response.ok) throw Error(`Cubism ${legacy.version} download failed with HTTP ${response.status}`);
+  const data = Buffer.from(await response.arrayBuffer());
+  if (createHash('sha256').update(data).digest('hex') !== legacy.sha256) {
+    throw Error(`Invalid Cubism ${legacy.version} runtime checksum`);
+  }
+  await mkdir(path.dirname(legacyFile), { recursive: true });
+  await writeFile(legacyFile, data);
+  return data;
+});
+if (createHash('sha256').update(legacyCore).digest('hex') !== legacy.sha256) {
+  throw Error(`Invalid Cubism ${legacy.version} runtime checksum`);
+}
 const output = path.join(cache, 'stage');
 const priorStage = await lstat(output).catch(error => {
   if (error.code !== 'ENOENT') throw error;
@@ -87,6 +107,7 @@ if (revision) {
 }
 const vendor = path.join(publicDir, 'vendor');
 await mkdir(vendor, { recursive: true });
+await writeFile(path.join(vendor, 'live2d.min.js'), legacyCore);
 await cp(path.join(sdk, 'Core', 'live2dcubismcore.min.js'), path.join(vendor, 'live2dcubismcore.min.js'));
 await cp(path.join(motionSdk, 'Core', 'CRI', 'live2dcubismmotionsynccore.min.js'),
   path.join(vendor, 'live2dcubismmotionsynccore.min.js'));

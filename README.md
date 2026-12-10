@@ -65,13 +65,20 @@
 
 ## 打开模型
 
-请选择 Cubism 3–5 导出的 `*.model3.json`。
+请选择模型的 JSON 清单，并保留它与几何、PNG 纹理及动作等配套文件的原有相对位置。
 
-请保留它与 `.moc3`、PNG 纹理及其他配套文件的原有相对位置。
+| Cubism 版本 | 模型清单 | 模型与动作 |
+| --- | --- | --- |
+| 3–5 | `*.model3.json` | `.moc3`、`.motion3.json` |
+| 2 | `model.json`、`*.model.json`、`*.model2.json` | `.moc`、`.mtn` |
+
+安装包内置 Cubism 2.1 Web 运行时。播放器允许旧清单中的尾逗号。
+
+`.cmo`、`.cmo3`、`.can` 和 `.can3` 是编辑器工程，请先用 Cubism Editor 导出运行时文件。
 
 ### 从飞牛文件管理器打开
 
-右键点击 `*.model3.json`，选择「打开方式 → Live2D Player」。
+右键点击模型清单，选择「打开方式 → Live2D Player」。
 
 首次打开时，点击「授权模型所在目录」并确认。
 
@@ -162,6 +169,8 @@ npm run build
 ```sh
 npm run build -- /path/to/CubismSdkForWeb-5-r.5.zip
 ```
+
+构建也会下载并校验固定版本的 Cubism 2.1 Web 运行时，缓存在 `.cache/cubism2/`。播放器打开旧模型时从已安装的应用加载该运行时。
 
 ### 签名构建
 

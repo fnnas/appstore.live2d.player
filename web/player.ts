@@ -4,6 +4,7 @@ import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
+import { loadCubism2 } from './cubism2';
 import { currentLocale, isMessageKey, localize, msg, t, useBrowserLocale, useSystemLocale, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -161,6 +162,7 @@ function selectActor(actor: Actor | null) {
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
   renderer = actor?.model ?? null;
+  ui<HTMLInputElement>('motion-file').accept = renderer?.spec.legacy ? '.mtn' : '.motion3.json';
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
   if (actor) {
@@ -404,9 +406,11 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
         if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
           throw Error('scene-textures');
         }
-        // Cubism's shaders already invert the V coordinate.
+        // The modern shaders invert V. The legacy core expects texture rows flipped at upload.
         const decodeStart = performance.now();
-        const bitmap = await createImageBitmap(blob, { premultiplyAlpha: 'premultiply' })
+        const bitmap = await createImageBitmap(blob, {
+          premultiplyAlpha: 'premultiply', imageOrientation: model.legacy ? 'flipY' : 'from-image'
+        })
           .catch(() => { throw Error('texture-invalid'); });
         const decode = performance.now() - decodeStart;
         diagnostics.decode += decode;
@@ -418,6 +422,8 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
         bitmaps.push(bitmap);
       }
     }
+    if (model.legacy) await loadCubism2(`${base}/vendor/live2d.min.js`);
+    signal.throwIfAborted();
     const [moc] = await Promise.all([buffer(id, model.moc, signal, inspection), loadTextures()]);
     const optionalWarnings: MessageKey[] = [];
     async function optional(asset: number | null, key: MessageKey) {
@@ -938,10 +944,11 @@ motionFile.onchange = async () => {
   if (!actor || !file) return;
   const stamp = ++actor.motionRequest;
   try {
-    if (!/\.motion3\.json$/i.test(file.name) || file.size > 8 * 1024 * 1024) throw Error('motion-invalid');
+    const extension = actor.model.spec.legacy ? /\.mtn$/i : /\.motion3\.json$/i;
+    if (!extension.test(file.name) || file.size > 8 * 1024 * 1024) throw Error('motion-invalid');
     const bytes = await file.arrayBuffer();
     if (actor.lease.signal.aborted || stamp !== actor.motionRequest) return;
-    const name = file.name.replace(/\.motion3\.json$/i, '');
+    const name = file.name.replace(extension, '');
     actor.model.motion(bytes, { name }, false);
     actor.motion = undefined;
     panelControls.started(name, actor.model);

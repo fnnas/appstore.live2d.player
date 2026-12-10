@@ -15,8 +15,18 @@ const types = {
   motionSync: [/\.motionsync3\.json$/i, 4 * MiB, 'application/json'],
   audio: [/\.(?:wav|mp3|ogg|m4a|aac|flac|opus)$/i, 16 * MiB, 'application/octet-stream']
 };
+const legacyTypes = {
+  ...types,
+  moc: [/\.moc$/i, 64 * MiB, 'application/octet-stream'],
+  motion: [/\.mtn$/i, 8 * MiB, 'text/plain; charset=utf-8'],
+  expression: [/\.json$/i, 2 * MiB, 'application/json'],
+  physics: [/\.json$/i, 4 * MiB, 'application/json'],
+  pose: [/\.json$/i, 2 * MiB, 'application/json']
+};
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
+const oldModel = json => !object(json?.FileReferences) && typeof json?.model === 'string' &&
+  /\.moc$/i.test(json.model) && array(json.textures).length > 0;
 const range = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 60
   ? value : undefined;
 
@@ -24,13 +34,39 @@ function safeName(name, fallback) {
   return name.replace(/[^\p{L}\p{N}._ ()-]/gu, '_').slice(0, 50).replace(/^[. ]+|[. ]+$/g, '') || fallback;
 }
 
-function localCopy(json, refs, model, assets, extra) {
+function localCopy(json, refs, model, assets, extra, legacy) {
+  const formats = legacy ? legacyTypes : types;
   const names = assets.map(asset => {
-    const suffix = types[asset.type][0].exec(asset.name)[0];
+    const suffix = formats[asset.type][0].exec(asset.name)[0];
     const stem = asset.name.slice(0, -suffix.length);
     return `${asset.id}-${safeName(stem, asset.type)}${suffix}`;
   });
   const assetPath = id => `assets/${names[id]}`;
+  const name = safeName(model.name, 'Live2D');
+  const savedAssets = assets.map((asset, index) => ({ ...asset, output: names[index] }));
+  if (legacy) {
+    const manifest = { ...json, model: assetPath(model.moc), textures: model.textures.map(assetPath) };
+    for (const field of ['physics', 'pose']) {
+      if (model[field] !== null) manifest[field] = assetPath(model[field]);
+    }
+    if (Array.isArray(json.expressions)) {
+      manifest.expressions = json.expressions.map((entry, index) => ({
+        ...entry, file: assetPath(model.expressions[index].asset)
+      }));
+    }
+    if (object(json.motions)) {
+      manifest.motions = Object.fromEntries(Object.entries(json.motions).map(([group, entries], groupIndex) => [
+        group, array(entries).map((entry, index) => {
+          const { asset, sound } = model.motions[groupIndex].entries[index];
+          const motion = { ...entry, file: assetPath(asset) };
+          if (sound === null) delete motion.sound;
+          else motion.sound = assetPath(sound);
+          return motion;
+        })
+      ]));
+    }
+    return { name, legacy, manifest, assets: savedAssets };
+  }
   const rewritten = {
     Moc: assetPath(model.moc),
     Textures: model.textures.map(assetPath)
@@ -54,10 +90,9 @@ function localCopy(json, refs, model, assets, extra) {
       })
     ]));
   }
-  const name = safeName(model.name, 'Live2D');
   return {
     name, manifest: { ...json, FileReferences: rewritten },
-    assets: assets.map((asset, index) => ({ ...asset, output: names[index] }))
+    assets: savedAssets
   };
 }
 
@@ -70,18 +105,55 @@ function resolveLocal(file, value, extension) {
   return inside(root, full) ? { file: full, name: path.posix.basename(full) } : null;
 }
 
+function withoutTrailingCommas(text) {
+  const pieces = [];
+  let quoted = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const character = text[i];
+    if (quoted && character === '\\') i++;
+    else if (character === '"') quoted = !quoted;
+    else if (!quoted && character === ',') {
+      let next = i + 1;
+      while (' \t\r\n'.includes(text[next] ?? '\0')) next++;
+      if (text[next] === ']' || text[next] === '}') {
+        pieces.push(text.slice(start, i));
+        start = i + 1;
+      }
+    }
+  }
+  pieces.push(text.slice(start));
+  return pieces.join('');
+}
+
 export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file), copy = false } = {}) {
+  const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
   let json;
-  try { json = JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, '')); }
-  catch { throw new PlayerError('invalid-json'); }
-  const refs = json?.FileReferences;
-  if (json?.Version !== 3 || !object(refs) || typeof refs.Moc !== 'string' || !array(refs.Textures).length) {
+  try { json = JSON.parse(text); }
+  catch {
+    // Some Cubism 2 manifests contain trailing commas. Leave quoted content and other formats alone.
+    try { json = JSON.parse(withoutTrailingCommas(text)); }
+    catch { throw new PlayerError('invalid-json'); }
+    if (!oldModel(json)) throw new PlayerError('invalid-json');
+  }
+  const legacy = oldModel(json);
+  const formats = legacy ? legacyTypes : types;
+  const refs = legacy ? {
+    Moc: json.model, Textures: json.textures, Physics: json.physics, Pose: json.pose,
+    Expressions: array(json.expressions).map(entry => ({ File: entry?.file, Name: entry?.name })),
+    Motions: Object.fromEntries(Object.entries(object(json.motions) ? json.motions : {}).map(([group, entries]) => [
+      group, array(entries).map(entry => ({
+        File: entry?.file, Sound: entry?.sound, FadeInTime: entry?.fade_in / 1000, FadeOutTime: entry?.fade_out / 1000
+      }))
+    ]))
+  } : json?.FileReferences;
+  if ((!legacy && json?.Version !== 3) || !object(refs) || typeof refs.Moc !== 'string' || !array(refs.Textures).length) {
     throw new PlayerError('not-model');
   }
   const assets = [];
   const byReference = new Map();
   function register(value, type, required = false) {
-    const [extension, maximum, mime] = types[type];
+    const [extension, maximum, mime] = formats[type];
     const location = typeof value === 'string' && value.length <= 1024 && !/[\x00-\x1f\x7f\\]/.test(value)
       ? resolve(file, value, extension) : null;
     if (!location) {
@@ -110,14 +182,14 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   }
   const expressions = array(refs.Expressions).map(entry => {
     const asset = register(entry?.File, 'expression');
-    const name = typeof entry?.Name === 'string' && entry.Name ? entry.Name : assets[asset].name.replace(/\.exp3\.json$/i, '');
+    const name = typeof entry?.Name === 'string' && entry.Name ? entry.Name : assets[asset].name.replace(/(?:\.exp3)?\.json$/i, '');
     return { name: name.slice(0, 120), asset };
   });
   const motions = Object.entries(object(refs.Motions) ? refs.Motions : {}).map(([name, entries]) => ({
     name: name.slice(0, 120),
     entries: array(entries).map(entry => {
       const asset = register(entry?.File, 'motion');
-      return { asset, sound: optionalAsset(entry.Sound, 'audio'), name: assets[asset].name.replace(/\.motion3\.json$/i, ''),
+      return { asset, sound: optionalAsset(entry.Sound, 'audio'), name: assets[asset].name.replace(/\.(?:motion3\.json|mtn)$/i, ''),
         motionSync: typeof entry.MotionSync === 'string' ? entry.MotionSync.slice(0, 120) : undefined,
         fadeIn: range(entry.FadeInTime), fadeOut: range(entry.FadeOutTime) };
     })
@@ -126,15 +198,21 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     return array(array(json.Groups).find(group => group?.Name === name && group.Target === 'Parameter')?.Ids)
       .filter(id => typeof id === 'string' && id.length <= 128).slice(0, 32);
   }
-  const hitAreas = array(json.HitAreas).slice(0, 32)
+  const areas = legacy ? array(json.hit_areas).map(area => ({ Name: area?.name, Id: area?.id })) : array(json.HitAreas);
+  const hitAreas = areas.slice(0, 32)
     .filter(area => typeof area?.Name === 'string' && typeof area.Id === 'string')
     .map(({ Name, Id }) => ({ name: Name.slice(0, 120), id: Id.slice(0, 128) }));
   const motionSync = optionalAsset(refs.MotionSync, 'motionSync');
-  const model = { name: filename.replace(/(?:\.model3)?\.json$/i, '') || 'Live2D',
-    moc, textures, physics, pose, displayInfo, motionSync, expressions, motions, hitAreas, eyes: ids('EyeBlink'), lips: ids('LipSync') };
+  const name = legacy && typeof json.name === 'string' && json.name.trim() ? json.name.trim().slice(0, 120)
+    : filename.replace(/(?:\.model[2-5]?)?\.json$/i, '') || 'Live2D';
+  const model = { name, moc, textures, physics, pose, displayInfo, motionSync, expressions, motions, hitAreas,
+    eyes: legacy ? ['PARAM_EYE_L_OPEN', 'PARAM_EYE_R_OPEN'] : ids('EyeBlink'),
+    lips: legacy ? ['PARAM_MOUTH_OPEN_Y'] : ids('LipSync') };
+  if (legacy) Object.assign(model, { legacy, initParams: array(json.init_param).slice(0, 512),
+    initParts: array(json.init_parts_visible).slice(0, 512) });
   if (!copy) return { assets, model };
   return { assets, model, copy: localCopy(json, refs, model, assets, {
     UserData: optionalAsset(refs.UserData, 'userData'),
     MotionSync: motionSync
-  }) };
+  }, legacy) };
 }

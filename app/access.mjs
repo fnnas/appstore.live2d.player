@@ -152,7 +152,7 @@ export function linuxFiles(volumeRoot = '/') {
   }
 
   return {
-    async saveModel(folder, name, produce) {
+    async saveModel(folder, name, produce, legacy = false) {
       return at(folder, async location => {
         const parent = await open(location, directoryFlags);
         const parentPath = `/proc/self/fd/${parent.fd}`;
@@ -176,7 +176,7 @@ export function linuxFiles(volumeRoot = '/') {
           await mkdir(`${directoryPath}/assets`);
           assetsPath = `${directoryPath}/assets`;
           assets = await open(assetsPath, directoryFlags);
-          const manifest = `${name}.model3.json`;
+          const manifest = `${name}.${legacy ? 'model' : 'model3'}.json`;
           await produce(async (asset, data) => {
             const output = asset === null ? `${directoryPath}/${manifest}` : `/proc/self/fd/${assets.fd}/${asset}`;
             const file = await open(output, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW);
@@ -227,7 +227,9 @@ export function linuxFiles(volumeRoot = '/') {
             if (++scanned > 10000 || entriesFound.length >= 256) break;
             if (/[\x00-\x1f\x7f\\]/.test(entry.name)) continue;
             const directory = entry.isDirectory();
-            if (directory || entry.isFile() && /\.model3\.json$/i.test(entry.name)) entriesFound.push({ name: entry.name, directory });
+            if (directory || entry.isFile() && /(?:^|\.)model[2-5]?\.json$/i.test(entry.name)) {
+              entriesFound.push({ name: entry.name, directory });
+            }
           }
           return entriesFound;
         } finally {

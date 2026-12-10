@@ -9,12 +9,13 @@ import { CubismShaderManager_WebGL } from '@cubism/rendering/cubismshader_webgl'
 import { partBoxPainter, releasePartBoxPainter, type PartBox } from './part-boxes';
 import { prepareMotionSync } from './motion-sync';
 import { traceWindow, type ParameterSample } from './parameter-trace';
+import { createLegacyModel, legacyMotion, legacyExpression } from './cubism2';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const framingSampleSize = 64;
 
-function transparentDrawables(model: any, textures: ImageBitmap[]) {
+function transparentDrawables(model: any, textures: ImageBitmap[], flipped = false) {
   const transparent = new Set<number>();
   const sampled = new Map<string, boolean>();
   let context: CanvasRenderingContext2D | null | undefined;
@@ -29,11 +30,11 @@ function transparentDrawables(model: any, textures: ImageBitmap[]) {
       v0 = Math.min(v0, uv[i + 1]); v1 = Math.max(v1, uv[i + 1]);
     }
     if (![u0, v0, u1, v1].every(Number.isFinite)) continue;
-    // The shader inverts V. Include the adjacent texels used by linear filtering.
+    // Include the adjacent texels used by linear filtering.
     const left = clamp(Math.floor(u0 * texture.width) - 1, 0, texture.width - 1);
     const right = clamp(Math.ceil(u1 * texture.width) + 1, left + 1, texture.width);
-    const top = clamp(Math.floor((1 - v1) * texture.height) - 1, 0, texture.height - 1);
-    const bottom = clamp(Math.ceil((1 - v0) * texture.height) + 1, top + 1, texture.height);
+    const top = clamp(Math.floor((flipped ? v0 : 1 - v1) * texture.height) - 1, 0, texture.height - 1);
+    const bottom = clamp(Math.ceil((flipped ? v1 : 1 - v0) * texture.height) + 1, top + 1, texture.height);
     const width = right - left, height = bottom - top;
     // Transparent helper meshes often share a tiny patch in the atlas.
     if (width > framingSampleSize || height > framingSampleSize) continue;
@@ -91,9 +92,14 @@ export class PlayerModel extends CubismUserModel {
   readonly spec: any;
   readonly textureHandles: WebGLTexture[] = [];
   textureUploadMs = 0;
+  private legacy?: ReturnType<typeof createLegacyModel>;
+
+  override getRenderer(): ReturnType<CubismUserModel['getRenderer']> {
+    return (this.legacy?.renderer ?? super.getRenderer()) as ReturnType<CubismUserModel['getRenderer']>;
+  }
 
   get shadersReady() {
-    return Boolean(CubismShaderManager_WebGL.getInstance().getShader(this.gl)?._isShaderLoaded);
+    return Boolean(this.legacy || CubismShaderManager_WebGL.getInstance().getShader(this.gl)?._isShaderLoaded);
   }
   bounds!: ReturnType<typeof vertexBounds>;
   parameters: any[] = [];
@@ -104,7 +110,8 @@ export class PlayerModel extends CubismUserModel {
   follow = true;
   paused = false;
   loop = false;
-  track: { motion: CubismMotion; entry: CubismMotionQueueEntry; duration: number; time: number; idle: boolean;
+  track: { motion?: CubismMotion; entry?: CubismMotionQueueEntry; legacy?: ReturnType<typeof legacyMotion>;
+    duration: number; time: number; idle: boolean;
     fps: number; events: { time: number; value: string }[]; interval?: [number, number] } | null = null;
   speed = 1;
   rotation = 0;
@@ -165,9 +172,14 @@ export class PlayerModel extends CubismUserModel {
   }
 
   load(moc: ArrayBuffer, textures: ImageBitmap[], physics?: ArrayBuffer, pose?: ArrayBuffer) {
-    this.loadModel(moc, true);
+    if (this.spec.legacy) {
+      this.legacy = createLegacyModel(this.gl, moc, this.spec);
+      this._model = this.legacy.model as unknown as typeof this._model;
+    } else {
+      this.loadModel(moc, true);
+      this.getModelMatrix()?.loadIdentity();
+    }
     if (!this.getModel()) throw new Error('moc-invalid');
-    this.getModelMatrix().loadIdentity();
     this.getModel().update();
     for (const area of this.spec.hitAreas) {
       const index = this.getModel().getDrawableIndex(id(area.id));
@@ -178,23 +190,24 @@ export class PlayerModel extends CubismUserModel {
     this.partNames = this.partDefaults.map((_, index) => String(this.getModel().getPartId(index).getString()));
     this.drawableParts = Array.from({ length: this.getModel().getDrawableCount() },
       (_, index) => this.getModel().getDrawableParentPartIndex(index));
-    this.lipIds = this.spec.lips.map(id);
-    this.framingExcluded = transparentDrawables(this.getModel(), textures);
+    const available = new Set(Array.from({ length: this.getModel().getParameterCount() },
+      (_, i) => String(this.getModel().getParameterId(i).getString())));
+    this.lipIds = this.spec.lips.filter((parameter: string) => available.has(parameter)).map(id);
+    this.framingExcluded = transparentDrawables(this.getModel(), textures, this.spec.legacy);
     this.bounds = vertexBounds(this.getModel(), this.framingExcluded);
     if (!(this.bounds.width > 0 && this.bounds.height > 0)) throw new Error('moc-invalid');
-    if (this.spec.eyes.length) {
+    const eyes = this.spec.eyes.filter((parameter: string) => available.has(parameter));
+    if (eyes.length) {
       this._eyeBlink = CubismEyeBlink.create();
-      this._eyeBlink.setParameterIds(this.spec.eyes.map(id));
+      this._eyeBlink.setParameterIds(eyes.map(id));
     }
-    const available = new Set(Array.from({ length: this.getModel().getParameterCount() },
-      (_, i) => this.getModel().getParameterId(i)));
-    this.breathParameter = [id('ParamBreath'), id('PARAM_BREATH')].find(parameter => available.has(parameter));
+    this.breathParameter = ['ParamBreath', 'PARAM_BREATH'].filter(parameter => available.has(parameter)).map(id)[0];
     this.parameters = ['ParamAngleX', 'ParamAngleY', 'ParamAngleZ', 'ParamBodyAngleX', 'ParamEyeBallX', 'ParamEyeBallY']
-      .map((name, index) => [id(name), id(['PARAM_ANGLE_X', 'PARAM_ANGLE_Y', 'PARAM_ANGLE_Z',
-        'PARAM_BODY_ANGLE_X', 'PARAM_EYE_BALL_X', 'PARAM_EYE_BALL_Y'][index])])
-      .map(options => options.find(parameter => available.has(parameter)));
+      .map((name, index) => [name, ['PARAM_ANGLE_X', 'PARAM_ANGLE_Y', 'PARAM_ANGLE_Z',
+        'PARAM_BODY_ANGLE_X', 'PARAM_EYE_BALL_X', 'PARAM_EYE_BALL_Y'][index]])
+      .map(options => options.filter(parameter => available.has(parameter)).map(id)[0]);
     this.resize();
-    this.createRenderer(this.canvas.width, this.canvas.height);
+    if (!this.legacy) this.createRenderer(this.canvas.width, this.canvas.height);
     this.renderWidth = this.canvas.width;
     this.renderHeight = this.canvas.height;
     const renderer = this.getRenderer();
@@ -218,6 +231,7 @@ export class PlayerModel extends CubismUserModel {
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.textureUploadMs = performance.now() - textureUploadStart;
+    if (this.legacy) return this.legacy.configure(physics, pose);
     return [
       physics && this.optional(physics, buffer => {
         this.loadPhysics(buffer, buffer.byteLength);
@@ -236,6 +250,12 @@ export class PlayerModel extends CubismUserModel {
   }
 
   motion(buffer: ArrayBuffer, entry: any, idle: boolean) {
+    if (this.legacy) {
+      const legacy = legacyMotion(buffer, entry);
+      this.stopMotion();
+      this.track = { legacy, time: 0, duration: legacy.duration, idle, fps: legacy.fps, events: [] };
+      return;
+    }
     const definition = JSON.parse(new TextDecoder().decode(buffer));
     const motion = this.loadMotion(buffer, buffer.byteLength, entry.name, undefined, undefined,
       undefined, undefined, undefined, true);
@@ -272,7 +292,7 @@ export class PlayerModel extends CubismUserModel {
 
   private configureFade() {
     if (!this.track) return;
-    this.track.entry.setEndTime(this.loop || this.track.idle || this.track.interval ? -1 : this.track.duration);
+    this.track.entry?.setEndTime(this.loop || this.track.idle || this.track.interval ? -1 : this.track.duration);
   }
 
   setInterval(start: number, end: number) {
@@ -293,7 +313,7 @@ export class PlayerModel extends CubismUserModel {
   }
 
   stopMotion() {
-    this.track?.motion.release();
+    this.track?.motion?.release();
     this.track = null;
   }
 
@@ -303,8 +323,9 @@ export class PlayerModel extends CubismUserModel {
     this.physicsValues = null;
   }
 
-  get hasPhysics() { return Boolean(this._physics); }
-  get hasPose() { return Boolean(this._pose); }
+  get hasPhysics() { return Boolean(this._physics || this.legacy?.hasPhysics); }
+  get hasPhysicsForces() { return Boolean(this._physics); }
+  get hasPose() { return Boolean(this._pose || this.legacy?.hasPose); }
   get hasBlink() { return Boolean(this._eyeBlink); }
   get hasBreath() { return Boolean(this.breathParameter); }
   get hasFollow() { return this.parameters.some(Boolean); }
@@ -427,7 +448,8 @@ export class PlayerModel extends CubismUserModel {
       this._expressionManager.stopAllMotions();
       return;
     }
-    JSON.parse(new TextDecoder().decode(buffer));
+    const definition = JSON.parse(new TextDecoder().decode(buffer));
+    if (this.legacy) buffer = legacyExpression(definition);
     const expression = this.loadExpression(buffer, buffer.byteLength, '');
     if (!expression) throw Error('expression-invalid');
     this._expressionManager.startMotion(expression, true);
@@ -596,10 +618,8 @@ export class PlayerModel extends CubismUserModel {
     if (probePart === undefined) {
       this.partBoxes = [...parts.values()].filter(box => box.right > box.left && box.top > box.bottom);
     }
-    const drawDrawable = renderer.drawDrawable;
-    renderer.drawDrawable = (index, framebuffer) => {
+    const paintAfterDrawable = (index: number) => {
       if (this.soloPart !== null && this.drawableParts[index] !== this.soloPart) return;
-      drawDrawable.call(renderer, index, framebuffer);
       const box = parts.get(this.drawableParts[index]);
       if (!box) return;
       if (this.selectedPart === box.part && !this.framingExcluded.has(index) &&
@@ -612,6 +632,16 @@ export class PlayerModel extends CubismUserModel {
         box.caption = painter.label(box, this.partNames[box.part], matrix.getArray(),
           this.canvas.clientWidth, this.canvas.clientHeight, picking);
       }
+    };
+    if (this.legacy) {
+      this.legacy.renderer.drawModel(this.shaders, paintAfterDrawable);
+      return;
+    }
+    const drawDrawable = renderer.drawDrawable;
+    renderer.drawDrawable = (index, framebuffer) => {
+      if (this.soloPart !== null && this.drawableParts[index] !== this.soloPart) return;
+      drawDrawable.call(renderer, index, framebuffer);
+      paintAfterDrawable(index);
     };
     try { renderer.drawModel(this.shaders); }
     finally { renderer.drawDrawable = drawDrawable; }
@@ -651,8 +681,11 @@ export class PlayerModel extends CubismUserModel {
       } else if (track.time > track.duration) {
         track.time = this.loop || track.idle ? track.time % track.duration : track.duration;
       }
-      track.entry.setIsFinished(false);
-      track.motion.updateParameters(model, track.entry, track.time);
+      if (track.legacy) track.legacy.apply(this.legacy!.model, track.time, Boolean(this.loop || track.idle || track.interval));
+      else if (track.entry && track.motion) {
+        track.entry.setIsFinished(false);
+        track.motion.updateParameters(model, track.entry, track.time);
+      }
     } else if (this.blink) this._eyeBlink?.updateParameters(model, step);
     const motionValue = readParameter();
     this._expressionManager.updateMotion(model, step);
@@ -676,6 +709,7 @@ export class PlayerModel extends CubismUserModel {
     }
     const lipValue = readParameter();
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
+    if (this.physics) this.legacy?.updatePhysics(step);
     if (this.physics && this._physics) {
       const values = model.getModel().parameters.values;
       if (step > 0) {
@@ -700,8 +734,14 @@ export class PlayerModel extends CubismUserModel {
         this.poseParts[index] = model.getPartOpacityByIndex(index);
       }
     } else this.poseParts = null;
+    this.legacy?.updatePose(this.pose);
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);
     for (const [index, value] of this.partEdits) model.setPartOpacityByIndex(index, value);
+    if (this.legacy && this.soloPart !== null) {
+      for (let part = 0; part < model.getPartCount(); part++) {
+        if (part !== this.soloPart) model.setPartOpacityByIndex(part, 0);
+      }
+    }
     model.update();
     if (traceIndex !== null) {
       const values = [motionValue, interactionValue, lipValue, physicsValue, readParameter()];
@@ -729,7 +769,7 @@ export class PlayerModel extends CubismUserModel {
       if ((debug || probePart !== undefined) && this.showPartBoxes && this.opacity > 0) {
         this.drawWithPartBoxes(matrix, probePart);
       }
-      else if (this.soloPart !== null) {
+      else if (this.soloPart !== null && !this.legacy) {
         const drawDrawable = renderer.drawDrawable;
         renderer.drawDrawable = (index, framebuffer) => {
           if (this.drawableParts[index] === this.soloPart) drawDrawable.call(renderer, index, framebuffer);
@@ -750,6 +790,7 @@ export class PlayerModel extends CubismUserModel {
     this.resetMotionSync();
     this.stopMotion();
     for (const handle of this.textureHandles) this.gl.deleteTexture(handle);
+    this.legacy?.release();
     if (this._moc && !this.getModel()) { this._moc.release(); this._moc = null; }
     this.release();
   }

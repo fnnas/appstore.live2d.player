@@ -26,6 +26,7 @@ const staticFiles = new Map([
   ['/', 'index.html'], ['/open', 'index.html'], ['/open/', 'index.html'],
   ['/style.css', 'style.css'], ['/player.js', 'player.js'], ['/callback.js', 'callback.js'],
   ['/callback.html', 'callback.html'], ['/icon.png', 'icon.png'],
+  ['/vendor/live2d.min.js', 'vendor/live2d.min.js'],
   ['/vendor/live2dcubismcore.min.js', 'vendor/live2dcubismcore.min.js'],
   ['/vendor/live2dcubismmotionsynccore.min.js', 'vendor/live2dcubismmotionsynccore.min.js']
 ]);
@@ -263,7 +264,7 @@ export function createPlayerServer({
         }
         if (res.destroyed) throw new PlayerError('save-failed');
         await write(null, manifest);
-      });
+      }, copy.legacy);
       return { path: savedPath };
     } catch (error) {
       if (['EACCES', 'EPERM', 'EROFS'].includes(error?.code) ||

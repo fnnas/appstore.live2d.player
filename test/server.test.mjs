@@ -32,6 +32,39 @@ test('accepted Live2D manifests produce opaque resource identifiers', () => {
   assert.throws(() => nasPath('/vol1/example/../demo.model3.json'), { code: 'invalid-path' });
 });
 
+test('Cubism 2 manifests accept trailing commas and preserve old resource formats when saved', () => {
+  const source = Buffer.from(`{
+    "name": "demo,]",
+    "model": "demo.moc",
+    "textures": ["textures/图集.png",],
+    "motions": {"idle": [{"file":"idle.mtn", "sound":"idle.mp3", "fade_in": 250,}],},
+    "expressions": [{"name":"smile","file":"smile.exp.json"}],
+    "physics": "physics.json", "pose": "pose.json",
+    "hit_areas": [{"id":"D_HEAD","name":"Head"}],
+  }`);
+  const filename = `${folder}/demo.model2.json`;
+  const parsed = parseModel(source, filename, { copy: true });
+  assert.equal(parsed.model.legacy, true);
+  assert.equal(parsed.model.name, 'demo,]');
+  assert.equal(parsed.model.motions[0].entries[0].fadeIn, .25);
+  assert.deepEqual(parsed.model.hitAreas, [{ name: 'Head', id: 'D_HEAD' }]);
+  assert.deepEqual(parsed.assets.map(asset => asset.type), ['moc', 'texture', 'physics', 'pose', 'expression', 'motion', 'audio']);
+  assert.equal(parsed.copy.legacy, true);
+  assert.match(parsed.copy.manifest.model, /^assets\/\d+-demo\.moc$/);
+  assert.match(parsed.copy.manifest.motions.idle[0].file, /\.mtn$/);
+  assert.match(parsed.copy.manifest.motions.idle[0].sound, /\.mp3$/);
+  const saved = parseModel(Buffer.from(JSON.stringify(parsed.copy.manifest)), `${folder}/saved.model.json`);
+  assert.deepEqual(saved.assets.map(asset => [asset.type, asset.required]),
+    parsed.assets.map(asset => [asset.type, asset.required]));
+  assert.deepEqual(saved.model.hitAreas, parsed.model.hitAreas);
+  assert.equal(saved.model.motions[0].entries[0].fadeIn, .25);
+  assert.throws(() => parseModel(Buffer.from(source.toString().replace('demo.moc', '../demo.moc')), filename),
+    { code: 'invalid-reference' });
+  assert.throws(() => parseModel(Buffer.from('{"ordinary": [0,]}'), filename), { code: 'invalid-json' });
+  assert.throws(() => parseModel(Buffer.from('{"Version":3,"FileReferences":{"Moc":"demo.moc3","Textures":["texture.png",]}}'), file),
+    { code: 'invalid-json' });
+});
+
 test('preview requires per-user directory authorization and ACL for each request', async t => {
   const geometry = Buffer.from('moc geometry '.repeat(1024));
   const png = Buffer.from('png fixture '.repeat(256));
@@ -214,6 +247,13 @@ test('Linux file reads work through search-only parents and reject symlinks', { 
     const files = linuxFiles(temp);
     assert.equal((await files.read(file, 8)).toString(), 'demo');
     assert.deepEqual(await files.list(folder), [{ name: 'demo.model3.json', directory: false }]);
+    const old = await files.saveModel(folder, 'legacy', write => write(null,
+      Buffer.from('{"model":"demo.moc","textures":["texture.png"]}')), true);
+    assert.equal(old, `${folder}/legacy/legacy.model.json`);
+    assert.deepEqual(await files.list(`${folder}/legacy`), [
+      { name: 'assets', directory: true }, { name: 'legacy.model.json', directory: false }
+    ]);
+    assert.equal(parseModel(await files.read(old, 64), old).model.legacy, true);
     assert.equal(await files.probe(file, 8), 4);
     await assert.rejects(files.read(file, 2), { code: 'too-large' });
     await assert.rejects(files.read(`${folder}/bad.png`, 8), { code: 'missing-file' });

@@ -340,6 +340,8 @@ dialog::backdrop { background: var(--backdrop); }
   display: grid; place-items: center; min-height: 180px;
   background: repeating-conic-gradient(var(--dot) 0 25%, var(--workspace) 0 50%) center / 20px 20px;
 }
+.project-textures { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.project-textures img { width: min(280px, 100%); height: auto; object-fit: contain; }
 .project-timeline-controls, .project-timeline-seek { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .project-timeline-controls select { flex: 1; min-width: 0; }
 .project-timeline-seek input { flex: 1; min-width: 120px; }

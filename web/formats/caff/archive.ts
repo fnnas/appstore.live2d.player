@@ -1,3 +1,5 @@
+import { inflate } from '../archive/deflate';
+
 // Cubism Archive File Format. Read only the selected entries, without extracting paths.
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const bad = () => Error('invalid-project');
@@ -82,22 +84,7 @@ export function readCaff(bytes: ArrayBuffer) {
       if (start + compressed !== footer) throw bad();
     }
     if (!compressed || start + compressed > stored.length || uncompressed > limit) throw bad();
-    const stream = new Blob([stored.subarray(start, start + compressed)]).stream()
-      .pipeThrough(new DecompressionStream('deflate-raw'));
-    const reader = stream.getReader();
-    const output = new Uint8Array(uncompressed);
-    let length = 0;
-    try {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        if (length + value.length > output.length) throw bad();
-        output.set(value, length);
-        length += value.length;
-      }
-    } finally { await reader.cancel(); }
-    if (length !== uncompressed) throw bad();
-    return output;
+    return inflate(stored.subarray(start, start + compressed), uncompressed);
   }
   return { main, read, has: (name: string) => entries.has(name) };
 }

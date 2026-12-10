@@ -243,6 +243,8 @@ bun test test/
 
 浏览器用例使用 SDK 示例模型。
 
+如需用桃濑日和 Free 的工程文件验证查看器，构建后执行 `node test/editor-browser.mjs <示例解压目录>/hiyori_free`。
+
 Windows 默认用 Edge，也可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行文件。
 
 安装签名依赖后，可运行以下命令检查签名格式、凭据和成品包验签。

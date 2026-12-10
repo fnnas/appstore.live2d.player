@@ -189,7 +189,9 @@ export function createPlayerServer({
         if (matches(candidate.parsed.assets[candidate.parsed.model.moc].file)) return candidate;
         failure ??= new PlayerError('not-model', 400, name);
       } catch (error) {
-        if (!['missing-file', 'remote-missing', 'invalid-json', 'not-model'].includes(error.code)) throw error;
+        if (!['missing-file', 'remote-missing', 'invalid-json', 'not-model', 'user-denied', 'app-denied'].includes(error.code)) {
+          throw error;
+        }
         failure ??= new PlayerError(error.code, error.status, name);
       }
     }

@@ -76,6 +76,8 @@
 
 也可以直接打开 `.moc3` 文件或网址。播放器会使用同目录下同名的 `.model3.json`，并检查该清单是否引用选中的文件。
 
+直接打开旧版 `.moc` 时，播放器会查找同目录中匹配的 `.model.json`、`.model2.json`、同名 `.json` 或 `model.json`。
+
 `.cmo`、`.cmo3`、`.can` 和 `.can3` 是编辑器工程，请先用 Cubism Editor 导出运行时文件。
 
 ### 从飞牛文件管理器打开

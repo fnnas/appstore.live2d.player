@@ -4,7 +4,10 @@ import { PlayerError, inside } from './access.mjs';
 const MiB = 1024 * 1024;
 export const manifestLimit = 2 * MiB;
 export function companionManifests(filename) {
-  return /\.moc3$/i.test(filename) ? [filename.replace(/\.moc3$/i, '.model3.json')] : [];
+  if (/\.moc3$/i.test(filename)) return [filename.replace(/\.moc3$/i, '.model3.json')];
+  if (!/\.moc$/i.test(filename)) return [];
+  const stem = filename.slice(0, -'.moc'.length);
+  return [...new Set([`${stem}.model.json`, `${stem}.model2.json`, `${stem}.json`, 'model.json'])];
 }
 
 const types = {

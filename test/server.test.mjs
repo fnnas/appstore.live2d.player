@@ -330,6 +330,50 @@ test('a remote .moc3 URL opens its matching model manifest', async t => {
   assert.equal((await open(`${origin}/dir/missing.moc3`)).status, 404);
 });
 
+test('a Cubism 2 .moc selects a matching legacy companion locally and remotely', async t => {
+  const directory = '/vol1/old';
+  const moc = `${directory}/character.moc`;
+  const manifestBytes = name => Buffer.from(JSON.stringify({ model: name, textures: ['sheet.png'] }));
+  const files = new Map([
+    [`${directory}/character.model.json`, manifestBytes('different.moc')],
+    [`${directory}/model.json`, manifestBytes('character.moc')],
+    [moc, Buffer.from('moc')], [`${directory}/sheet.png`, Buffer.from('png')]
+  ]);
+  const disabled = new Set();
+  const read = file => {
+    if (!files.has(file)) throw new PlayerError('missing-file', 404);
+    return files.get(file);
+  };
+  const api = async (method, { uid, path: requested }) => method === 'getUserAccessibleFolders'
+    ? { paths: uid === 1000 ? [directory] : [] }
+    : requested.map(file => ({ path: file, readable: files.has(file) && !disabled.has(file) }));
+  const remote = async url => {
+    const data = files.get(new URL(url).pathname);
+    if (!data) throw new PlayerError('remote-missing', 404);
+    return { url, data };
+  };
+  const server = createPlayerServer({ api, remote, files: { read, probe: file => read(file).length } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const post = (route, data, uid = 1000) => fetch(`http://127.0.0.1:${server.address().port}${prefix}/api/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-trim-userid': String(uid) },
+    body: JSON.stringify(data)
+  });
+  for (const response of [
+    await post('preview', { path: moc }),
+    await post('preview-url', { url: `https://models.example${moc}` })
+  ]) {
+    assert.equal(response.status, 200);
+    const opened = await response.json();
+    assert.equal(opened.model.legacy, true);
+    assert.equal(opened.assets[opened.model.moc].name, 'character.moc');
+  }
+  assert.equal((await post('preview', { path: moc }, 2000)).status, 403);
+  disabled.add(`${directory}/model.json`);
+  assert.equal((await post('preview', { path: moc })).status, 400);
+});
+
 test('saving a remote model reuses cached assets and checks access to the selected directory', {
   skip: process.platform !== 'linux'
 }, async t => {

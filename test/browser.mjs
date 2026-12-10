@@ -61,7 +61,11 @@ const remote = async url => {
   if (legacyFixture && location.hostname === 'cubism2.test') {
     const file = path.resolve(legacyFixture, `.${decodeURIComponent(location.pathname)}`);
     if (!file.startsWith(path.resolve(legacyFixture) + path.sep)) throw Error('Unexpected legacy fixture path');
-    return { url, data: await readFile(file) };
+    try { return { url, data: await readFile(file) }; }
+    catch (error) {
+      if (error.code === 'ENOENT') throw new PlayerError('remote-missing', 404);
+      throw error;
+    }
   }
   if (location.pathname === '/Wanko/Wanko.moc3') await pendingGeometry;
   if (delayIdle && location.pathname === '/Wanko/motions/idle_01.motion3.json') await pendingIdle;
@@ -924,7 +928,7 @@ try {
       await mixed.locator('#model-name').filter({ hasText: /^Mao$/ }).waitFor();
       await mixed.locator('#append-model').click();
       await mixed.locator('#url-tab').click();
-      await mixed.locator('#model-url').fill('https://cubism2.test/model.json');
+      await mixed.locator('#model-url').fill('https://cubism2.test/model.moc');
       const preview = mixed.waitForResponse(response => response.url() === `${base}/api/preview-url` && response.ok());
       await mixed.locator('#submit-url').click();
       const session = (await (await preview).json()).id;

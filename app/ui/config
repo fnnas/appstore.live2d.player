@@ -17,7 +17,7 @@
       "type": "iframe",
       "protocol": "",
       "url": "/app/appstore-live2d-player/open",
-      "fileTypes": ["json", "moc3"],
+      "fileTypes": ["json", "moc3", "moc"],
       "noDisplay": true,
       "allUsers": true
     }

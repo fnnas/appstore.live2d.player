@@ -21,6 +21,11 @@ Use LF line endings, two-space indentation in JavaScript, TypeScript, and JSON, 
 
 Preserve fnOS user and directory authorization checks and the destination checks for remote URLs. Keep generated files in `.cache/` or `dist/`. When changing the package version, update `package/manifest`, `package.json`, and `package-lock.json` together.
 
+## File Format Modules
+
+- Give each format that requires custom parsing or rendering its own directory under `web/formats/` or `app/formats/`. For example, put Cubism model project decoding and rendering in `web/formats/cmo3/`.
+- Keep routing and dispatch in the player and server entry points. Place shared container readers in their own directory, such as `web/formats/caff/`, and keep parsers, rendering, and view controls in focused modules.
+
 ## Localization
 
 - Use the locale's generic term for “system” when referring to either edition in the app. Markdown documentation may name the platforms.

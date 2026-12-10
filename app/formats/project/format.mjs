@@ -6,6 +6,7 @@ export function projectFormat(filename) {
   if (/\.can3$/i.test(filename)) return 'can3';
   if (/\.canx?$/i.test(filename)) return 'canx';
   if (/\.cmp3$/i.test(filename)) return 'cmp3';
+  if (/\.ctmp3$/i.test(filename)) return 'ctmp3';
   if (/\.paramctrl3\.json$/i.test(filename)) return 'paramctrl3';
   return null;
 }

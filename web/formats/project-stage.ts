@@ -112,6 +112,10 @@ export async function readProjectTimeline(filename: string, bytes: ArrayBuffer) 
       const { readLegacyAnimation } = await import('./canx/animation');
       return readLegacyAnimation(bytes);
     }
+    case 'ctmp3': {
+      const { readAnimationTemplate } = await import('./ctmp3/animation');
+      return readAnimationTemplate(bytes, filename);
+    }
     default: return undefined;
   }
 }

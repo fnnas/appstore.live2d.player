@@ -207,14 +207,14 @@ export function createAtlas() {
   };
 
   return {
-    open(textureAssets: number[], textureMeshes: TextureMesh[], draw: typeof load, errorText: typeof explain) {
+    open(textureAssets: number[], textureMeshes: TextureMesh[], draw: typeof load, errorText: typeof explain, slot?: number) {
       if (!textureAssets.length) return;
       assets = textureAssets;
       meshes = textureMeshes;
       load = draw;
       explain = errorText;
       picker.replaceChildren(...assets.map((_, index) => new Option(`#${index}`, String(index))));
-      picker.selectedIndex = Math.max(0, Math.min(textureAssets.length - 1, textureMeshes[0]?.texture ?? 0));
+      picker.selectedIndex = Math.max(0, Math.min(textureAssets.length - 1, slot ?? textureMeshes[0]?.texture ?? 0));
       windowX = windowY = 0;
       dialog.style.removeProperty('translate');
       dialog.showModal();

@@ -6,6 +6,8 @@ import { summarizeAudio } from './audio-inspection';
 import { createModelCheck } from './model-check/view';
 import { describeModel, type ModelDefinition } from './model-comparison/definition';
 import { createModelComparison } from './model-comparison/view';
+import { countModelStatistics } from './model-statistics/count.mjs';
+import { createModelStatistics } from './model-statistics/view';
 import { createTapDiagnostics, type TapProgress } from './tap-diagnostics';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
@@ -75,6 +77,15 @@ let pointerMode: 'pan' | 'part' = 'pan';
 const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; paused: boolean; speed: number }>();
 const comparing = () => compareSaved.size === 2;
 const tapDiagnostics = createTapDiagnostics<Actor>();
+const modelStatistics = createModelStatistics<Actor>(
+  ({ model, textures }) => countModelStatistics(model.getModel(), textures),
+  (actor, slot) => openAtlas(actor, slot),
+  (actor, part) => {
+    if (selected !== actor) return;
+    const field = actor.model.getFields('parts')[part];
+    if (field) panelControls.revealField('parts', field.id);
+  }
+);
 const modelComparison = createModelComparison<Actor>(
   ({ model, inspection, textures }) => describeModel(model, inspection.inventory(), textures),
   (actor, kind, id) => {
@@ -210,6 +221,7 @@ function selectActor(actor: Actor | null) {
   renderer = actor?.model ?? null;
   modelCheck.select(actor);
   tapDiagnostics.select(actor);
+  modelStatistics.select(actor);
   ui<HTMLInputElement>('motion-file').accept = renderer?.spec.legacy ? '.mtn' : '.motion3.json';
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
@@ -1340,12 +1352,14 @@ ui('compare-models').onclick = () => {
 ui('compare-differences').onclick = () => {
   if (comparing()) modelComparison.open(cast[0], cast[1]);
 };
-ui('open-atlas').onclick = () => {
-  const actor = selected;
-  if (!actor) return;
+function openAtlas(actor: Actor, slot?: number) {
+  if (selected !== actor) return;
   atlas.open(actor.model.spec.textures, actor.model.getTextureMeshes(),
     (id, signal) => loadAsset(actor.session, id, AbortSignal.any([signal, actor.lease.signal]),
-      actor.inspection, response => response.blob()), explain);
+      actor.inspection, response => response.blob()), explain, slot);
+}
+ui('open-atlas').onclick = () => {
+  if (selected) openAtlas(selected);
 };
 const motionFile = ui<HTMLInputElement>('motion-file');
 ui('open-motion-file').onclick = () => motionFile.click();

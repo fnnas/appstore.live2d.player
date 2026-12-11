@@ -6,6 +6,10 @@
 - `web/` contains the TypeScript player, Cubism renderer, controls, and authorization UI. `test/` contains backend and browser tests.
 - `package/` holds the FPK manifest, lifecycle scripts, icons, and localized descriptions. `scripts/` builds and packs the app. `.github/workflows/main.yml` defines the manual build and optional prerelease.
 
+## Developer Reference
+
+- General reference for Fygo OS application development. [Fygo OS developer documentation (full text)](https://developer.fygonas.com/llms-full.txt)
+
 ## Build and Development
 
 Use Node.js 22 or newer and Python 3 to build. The packaged backend probes Bun 1.3.9 or newer first, then tries App Center Node.js 22, 24, and 26 in order.
@@ -14,6 +18,8 @@ Use Node.js 22 or newer and Python 3 to build. The packaged backend probes Bun 1
 - `npm run build` verifies the Cubism SDK archive, bundles the browser code, and creates the FPK and SHA-256 file in `dist/`.
 - `npm test` runs the backend tests with Node's test runner.
 - `npm run test:browser` starts a local test server and runs the Playwright smoke test against the built assets. Build first. Windows uses Edge by default. Set `LIVE2D_BROWSER` to use a specific Chromium executable.
+
+For local builds and CI, use `npm run build`. It calls the repository's `scripts/pack.py` to create FPK archives directly. Do not invoke official packaging tools such as `fnpack` or `fygopack`.
 
 ## Coding Style
 
@@ -54,6 +60,13 @@ Keep `.cache/` out of Git. Build regression fixtures from synthetic data or extr
 - Capture eight full application views. Use 1920 × 1080 px for desktop, 750 × 1624 px for phone, and 1600 × 1200 px for tablet. The current set uses three desktop, three phone, and two tablet views.
 - Use PNG or JPG. Keep each image at or below 5 MB and verify the final dimensions.
 - When a new capture is requested, run `npm run screenshots` against the installed player with an authorized model. The script writes PNGs to `dist/app-center-screenshots/`. Copy curated images into `docs/screenshots/` for the README gallery.
+
+## App Center Changelog
+
+- Update `changelog=` in `package/manifest` when the `major.minor.patch` version increases or when the user explicitly requests a changelog refresh. Package revision suffixes such as `-1` and `-2` do not trigger a refresh or create a version boundary.
+- Find the preceding `major.minor.patch` version in the release tags or manifest history. Review the commits and diff from that version through the target release, including any pending changes intended for it. If commit `A` set `1.0.1` and commits `B` and `C` follow it before the bump to `1.0.2`, summarize the user-facing changes from `B` and `C`.
+- Include only user-facing changes to the application itself, such as features, fixes, and changes to behavior or compatibility. Omit all documentation changes, including `AGENTS.md` and `README.md`, as well as test and packaging workflow changes.
+- Keep the notes short. Give each distinct change its own display line. Use `<br/>` between lines while keeping the manifest assignment on one physical line.
 
 ## Commits and Pull Requests
 

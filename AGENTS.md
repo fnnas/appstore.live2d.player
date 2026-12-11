@@ -40,6 +40,8 @@ Split automated tests by feature or format. Use `test/<feature>.test.mjs` for ba
 
 Record online reproduction cases in `test/README.md` with the model URL, the steps to reproduce, and the expected behavior. Keep routine tests reproducible with local fixtures. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser suite for playback, scene controls, and PNG export changes.
 
+Keep `.cache/` out of Git. Build regression fixtures from synthetic data or extract only the smallest fragment that reproduces the behavior. Commit only that fixture, with its source and purpose documented if it was extracted. Never copy complete models or their original assets into the repository. Use build-provided SDK samples or an explicitly configured external fixture for full rendering tests.
+
 ## Markdown Formatting
 
 - Leave a blank line after headings and between paragraphs. Separate lists and fenced code blocks from surrounding text with a blank line.

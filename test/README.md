@@ -4,11 +4,38 @@
 
 先运行 `npm ci` 和 `npm run build`。构建完成后，运行 `npm test` 检查后端与格式解析，运行 `npm run test:browser` 检查播放器。
 
-- `browser.mjs` 覆盖打开模型、文件授权、场景控件和浏览器缓存。
-- `motion-audio-browser.mjs` 覆盖台词与音频开关、全部或部分音频缺失、加载诊断和播放同步。可单独运行 `node test/motion-audio-browser.mjs`。
-- `viewerex.test.mjs` 覆盖 ViewerEX 的备用音频路径、访问限制和保存时复用已下载的音频。可单独运行 `node --test test/viewerex.test.mjs`。
+### 浏览器
 
-自动测试使用本地 SDK 样本和模拟接口。下面的在线用例用来复核真实模型与上游地址。
+| 文件 | 覆盖范围 |
+| --- | --- |
+| `browser.mjs` | 打开模型、文件授权、鼠标与触摸操作、图形环境恢复 |
+| `i18n-browser.mjs` | 浏览器语言、宿主语言切换、授权和保存界面 |
+| `model-controls-browser.mjs` | 参数、部件点选、纹理图集与 UV、视图控制和 PNG 导出 |
+| `scene-browser.mjs` | 重复导入、角色独立状态、对照预览、遮挡和场景导出 |
+| `motion-browser.mjs` | 动作文件修复的浏览器回归、逐帧与区间播放、MotionSync |
+| `asset-cache-browser.mjs` | 纹理缓存重验证、容量限制和淘汰 |
+| `cubism2-browser.mjs` | 混合 Cubism 版本、旧版部件与 UV、远程保存。通过 `LIVE2D_CUBISM2_TEST_ROOT` 指定本地 Aite 模型目录 |
+| `motion-audio-browser.mjs` | 台词与音频开关、全部或部分音频缺失、加载诊断和播放同步 |
+
+单独运行某组时可直接执行对应文件，例如 `node test/motion-browser.mjs`。
+
+工程查看器保留 `node test/editor-browser.mjs <示例解压目录>/hiyori_free` 入口，按时间轴、独立文档、Cubism 2 工程和工程绑定拆在 `editor/`。完整运行方式见仓库根 README。
+
+### 后端
+
+- `server.test.mjs` 覆盖逐用户授权、预览会话与资源读取。
+- `model-manifest.test.mjs` 和 `model-companion.test.mjs` 分别覆盖清单解析与几何文件配套清单匹配。
+- `linux-files.test.mjs`、`project-access.test.mjs` 和 `remote-save.test.mjs` 分别覆盖 Linux 文件读取、工程访问与云端模型保存。
+- `remote.test.mjs` 覆盖远程地址、请求限制和会话缓存。`viewerex.test.mjs` 覆盖备用音频、访问限制及保存时复用数据。
+- `i18n.test.mjs` 和 `motion.test.mjs` 分别覆盖语言目录一致性与动作数据修复。
+
+单独运行后端用例可用 `node --test test/viewerex.test.mjs`。两个 Linux 文件系统用例需要 Linux 或 WSL。
+
+### 测试数据
+
+后端用例用内联数据构造最小夹具，直接运行 `npm test` 即可，不需要 `.cache/`。遇到仅在真实模型上出现的问题，先提取能复现的字段、曲线或数据片段。提交摘取片段时，在用例旁注明来源与复现条件。完整模型、贴图和音频保存在仓库之外或被忽略的本地缓存。
+
+浏览器渲染用例使用 `npm run build` 准备的 SDK 示例。Cubism 2 和编辑器的扩展用例通过本地路径提供完整样本。下面的在线用例用来复核真实模型与上游地址。
 
 ## 在线回归
 

@@ -255,6 +255,8 @@ bun test test/
 
 浏览器用例使用 SDK 示例模型。
 
+分组入口、测试夹具约定及在线复现步骤见 [测试用例说明](test/README.md)。
+
 如需用桃濑日和 Free 的工程文件验证查看器，构建后执行 `node test/editor-browser.mjs <示例解压目录>/hiyori_free`。
 
 Windows 默认用 Edge，也可通过 `LIVE2D_BROWSER` 指定 Chromium 可执行文件。

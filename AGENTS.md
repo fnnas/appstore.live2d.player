@@ -64,10 +64,10 @@ Keep `.cache/` out of Git. Build regression fixtures from synthetic data or extr
 
 ## App Center Changelog
 
-- Update `changelog=` in `package/manifest` when the `major.minor.patch` version increases or when the user explicitly requests a changelog refresh. Package revision suffixes such as `-1` and `-2` do not trigger a refresh or create a version boundary.
+- Keep `changelog=${manifest.changelog}` in `package/manifest`. Update the `changelog` value under `[manifest]` in all ten `package/i18n/` files when the `major.minor.patch` version increases or when the user explicitly requests a changelog refresh. Package revision suffixes such as `-1` and `-2` do not trigger a refresh or create a version boundary.
 - Find the preceding `major.minor.patch` version in the release tags or manifest history. Review the commits and diff from that version through the target release, including any pending changes intended for it. If commit `A` set `1.0.1` and commits `B` and `C` follow it before the bump to `1.0.2`, summarize the user-facing changes from `B` and `C`.
 - Include only user-facing changes to the application itself, such as features, fixes, and changes to behavior or compatibility. Omit all documentation changes, including `AGENTS.md` and `README.md`, as well as test and packaging workflow changes.
-- Keep the notes short. Give each distinct change its own display line. Use `<br/>` between lines while keeping the manifest assignment on one physical line.
+- Keep the notes short and preserve the same entries and order across languages. Give each distinct change its own display line. Use `<br/>` between entries while keeping each localized assignment on one physical line.
 
 ## Commits and Pull Requests
 

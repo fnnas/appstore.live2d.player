@@ -1,2 +1,3 @@
 [manifest]
 desc="Visualizza in anteprima modelli Live2D locali o online, controlla movimenti ed espressioni e salva schermate di scene con più personaggi."
+changelog="Supporto per i vecchi modelli Cubism 2.1 e apertura diretta dei file .moc e .moc3.<br/>Anteprima dei progetti Cubism con modelli, animazioni, parti, controller dei parametri e modelli di animazione. Le animazioni corrispondenti vengono associate automaticamente.<br/>L’audio dei movimenti e il testo dei dialoghi si possono attivare separatamente.<br/>Visualizzazione dei dati utente delle mesh.<br/>Risolto un problema che impediva la riproduzione di alcuni movimenti.<br/>Tradotti gli errori di avvio e di convalida degli URL. L’elenco delle aree di interazione rimane visibile quando si cambia lingua."

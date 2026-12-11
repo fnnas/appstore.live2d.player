@@ -1,7 +1,8 @@
 appname=appstore.live2d.player
-version=0.1.2
+version=0.1.3
 display_name=Live2D Player
 desc=${manifest.desc}
+changelog=${manifest.changelog}
 platform=all
 source=thirdparty
 os_min_version=1.2.0401

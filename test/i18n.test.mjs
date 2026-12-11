@@ -30,16 +30,25 @@ test('all UI catalogs cover the same keys and interpolation values', async () =>
   }
 });
 
-test('App Center descriptions match the manifest key in all ten locales', async () => {
+test('App Center descriptions and changelogs match the manifest in all ten locales', async () => {
   assert.deepEqual((await list('package/i18n')).sort(), locales);
   const manifest = await read('package/manifest');
   assert.doesNotMatch(/^display_name=(.*)$/m.exec(manifest)?.[1] ?? '', platformBrand);
   const shortcuts = JSON.parse(await read('app/ui/config'))['.url'];
   for (const shortcut of Object.values(shortcuts)) assert.doesNotMatch(shortcut.title, platformBrand);
   assert.match(manifest, /^desc=\$\{manifest\.desc\}$/m);
+  assert.match(manifest, /^changelog=\$\{manifest\.changelog\}$/m);
+  const fields = /^\[manifest\]\ndesc="[^"\r\n]+"\nchangelog="([^"\r\n]+)"\n$/;
+  const reference = fields.exec(await read('package/i18n/en'));
+  assert.ok(reference, 'en');
+  const expectedLines = reference[1].split('<br/>').length;
   for (const locale of locales) {
     const metadata = await read(`package/i18n/${locale}`);
-    assert.match(metadata, /^\[manifest\]\ndesc="[^"\r\n]+"\n$/, locale);
+    const match = fields.exec(metadata);
+    assert.ok(match, locale);
+    const lines = match[1].split('<br/>');
+    assert.equal(lines.length, expectedLines, locale);
+    assert.ok(lines.every(line => line.trim()), locale);
     assert.doesNotMatch(metadata, platformBrand, locale);
   }
 });

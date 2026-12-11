@@ -1,2 +1,3 @@
 [manifest]
 desc="Preview local or online Live2D models, control motions and expressions, and capture screenshots of scenes with multiple characters."
+changelog="Open legacy Cubism 2.1 models and load .moc and .moc3 files directly.<br/>Preview Cubism project files for models, animations, parts, parameter controllers, and animation templates. Matching animations are linked automatically.<br/>Toggle motion audio and dialogue separately.<br/>Inspect mesh user data.<br/>Fixed playback for motions that previously failed to load.<br/>Localized startup errors and URL validation messages. Hit areas stay visible when the language changes."

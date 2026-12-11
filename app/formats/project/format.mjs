@@ -8,7 +8,13 @@ export function projectFormat(filename) {
   if (/\.cmp3$/i.test(filename)) return 'cmp3';
   if (/\.ctmp3$/i.test(filename)) return 'ctmp3';
   if (/\.paramctrl3\.json$/i.test(filename)) return 'paramctrl3';
+  if (/\.motion3\.json$/i.test(filename)) return 'motion3';
+  if (/\.mtn$/i.test(filename)) return 'mtn';
   return null;
 }
 
-export const projectReadLimit = format => format === 'paramctrl3' ? 2 * 1024 * 1024 : projectLimit;
+export function projectReadLimit(format) {
+  if (format === 'paramctrl3') return 2 * 1024 * 1024;
+  if (format === 'motion3' || format === 'mtn') return 8 * 1024 * 1024;
+  return projectLimit;
+}

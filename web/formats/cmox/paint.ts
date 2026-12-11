@@ -7,6 +7,7 @@ export async function paintLegacyMeshes(meshes: ReturnType<typeof legacyMeshes>,
   if (!meshes.length || width < 1 || height < 1 || width > 100000 || height > 100000) return;
   const scale = Math.min(1, 1000 / Math.max(width, height));
   const canvas = document.createElement('canvas');
+  canvas.dataset.projectImage = '';
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');

@@ -64,6 +64,18 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
       showParameterController(bytes, view);
       break;
     }
+    case 'motion3': {
+      const { readMotionFile } = await import('./motion3/file');
+      const { showMotionFile } = await import('../motion-curves/file-view');
+      release = showMotionFile(readMotionFile(bytes), view);
+      break;
+    }
+    case 'mtn': {
+      const { legacyMotion } = await import('./cubism2/animation');
+      const { showMotionFile } = await import('../motion-curves/file-view');
+      release = showMotionFile(legacyMotion(bytes, {}), view);
+      break;
+    }
     default: throw Error('invalid-project');
   }
   if (signal.aborted) {
@@ -71,7 +83,7 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
     signal.throwIfAborted();
   }
   return () => {
-    const preview = view.querySelector('canvas');
+    const preview = view.querySelector('canvas[data-project-image]');
     if (preview) {
       const wrapper = preview.parentElement;
       showMain(preview, true);

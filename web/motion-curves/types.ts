@@ -10,3 +10,10 @@ export type MotionCurve = {
   target: 'Model' | 'Parameter' | 'PartOpacity';
   open(): CurveSampler;
 };
+
+export type MotionFile = {
+  duration: number;
+  fps?: number;
+  curveSources(): MotionCurve[];
+  events?: { Time: number; Value: string }[];
+};

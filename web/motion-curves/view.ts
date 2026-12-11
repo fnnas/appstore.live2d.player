@@ -8,16 +8,14 @@ type Selection = { filter: string; index?: number };
 const targetName: Record<MotionCurve['target'], MessageKey> = {
   Model: 'model', Parameter: 'parameters', PartOpacity: 'motionCurvePartOpacity'
 };
-const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const optionLimit = 240;
 
-export function createMotionCurves(seek: (time: number) => void) {
-  const panel = element<HTMLDetailsElement>('motion-curves');
-  const filter = element<HTMLInputElement>('motion-curve-filter');
-  const select = element<HTMLSelectElement>('motion-curve-select');
-  const status = element('motion-curve-status');
-  const canvas = element<HTMLCanvasElement>('motion-curve-graph');
-  const value = element('motion-curve-sample');
+export function bindMotionCurves(root: HTMLElement, seek: (time: number) => void) {
+  const filter = root.querySelector<HTMLInputElement>('input[type=search]')!;
+  const select = root.querySelector('select')!;
+  const status = root.querySelector<HTMLElement>('[role=status]')!;
+  const canvas = root.querySelector('canvas')!;
+  const value = root.querySelector('output')!;
   const plot = createMotionPlot(canvas);
   const selections = new WeakMap<Track, Selection>();
   let track: Track | null = null;
@@ -27,7 +25,7 @@ export function createMotionCurves(seek: (time: number) => void) {
   let lastTime = NaN, lastValue = NaN;
 
   function paint() {
-    if (!panel.open || !track || !sampler || !canvas.clientWidth) return;
+    if (!track || !sampler || !canvas.clientWidth) return;
     const { time, duration } = track;
     const sample = sampler.sample(time);
     plot.draw(sampler, duration, time, sample);
@@ -82,7 +80,7 @@ export function createMotionCurves(seek: (time: number) => void) {
   }
 
   function refresh() {
-    if (!track || !panel.open) {
+    if (!track) {
       curves = [];
       sampler = selection = undefined;
       select.replaceChildren();
@@ -97,7 +95,6 @@ export function createMotionCurves(seek: (time: number) => void) {
     options();
   }
 
-  panel.addEventListener('toggle', refresh);
   filter.oninput = () => {
     if (!selection) return;
     selection.filter = filter.value;
@@ -107,15 +104,36 @@ export function createMotionCurves(seek: (time: number) => void) {
   canvas.onclick = event => {
     if (track && sampler) seek(plot.fractionAt(event.clientX) * track.duration);
   };
-  new ResizeObserver(paint).observe(canvas);
+  const size = new ResizeObserver(paint);
+  size.observe(canvas);
+  const appearance = new MutationObserver(paint);
+  appearance.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'data-theme'] });
 
   return {
+    dispose() {
+      size.disconnect();
+      appearance.disconnect();
+    },
     update(next: Track | null) {
       if (track !== next) {
         track = next;
-        panel.hidden = !track;
         refresh();
       } else paint();
+    }
+  };
+}
+
+export function createMotionCurves(seek: (time: number) => void) {
+  const panel = document.querySelector<HTMLDetailsElement>('#motion-curves')!;
+  const view = bindMotionCurves(panel, seek);
+  let track: Track | null = null;
+  const refresh = () => view.update(panel.open ? track : null);
+  panel.addEventListener('toggle', refresh);
+  return {
+    update(next: Track | null) {
+      track = next;
+      panel.hidden = !track;
+      refresh();
     }
   };
 }

@@ -13,7 +13,7 @@ const motionRoot = path.resolve('.cache', motionSdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const auth = { 'x-trim-userid': '1000', 'x-trim-isadmin': 'true' };
 
-export async function withBrowserFixture(run, { delayWanko = false, remoteFixture, localMissing } = {}) {
+export async function withBrowserFixture(run, { delayWanko = false, remoteFixture, localMissing, localFiles = {} } = {}) {
   const legacyFixture = process.env.LIVE2D_CUBISM2_TEST_ROOT;
   const mapped = file => path.join(root, file.slice(folder.length + 1));
   let granted = true;
@@ -26,10 +26,15 @@ export async function withBrowserFixture(run, { delayWanko = false, remoteFixtur
       return `${destination}/${name}/${name}.${legacy ? 'model' : 'model3'}.json`;
     },
     async list(file) {
-      return (await readdir(mapped(file), { withFileTypes: true })).filter(entry => entry.isDirectory() || entry.name.endsWith('.model3.json'))
+      const entries = (await readdir(mapped(file), { withFileTypes: true })).filter(entry => entry.isDirectory() || entry.name.endsWith('.model3.json'))
         .map(entry => ({ name: entry.name, directory: entry.isDirectory() }));
+      if (file === folder) entries.push(...Object.keys(localFiles).map(name => ({ name, directory: false })));
+      return entries;
     },
     async read(file) {
+      if (path.posix.dirname(file) === folder && Object.hasOwn(localFiles, path.posix.basename(file))) {
+        return localFiles[path.posix.basename(file)];
+      }
       if (file.endsWith('/plain.json')) return Buffer.from('{"ordinary":true}');
       const name = path.posix.basename(file);
       return readFile(path.join(root, name.split('.')[0], name));

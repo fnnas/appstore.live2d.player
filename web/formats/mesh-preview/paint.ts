@@ -37,6 +37,7 @@ export async function paintProjectMeshes({ archive, root, resolve }: Project, bo
   if (width < 1 || height < 1 || width > 100000 || height > 100000) throw Error('invalid-project');
   const scale = Math.min(1, 1400 / Math.max(width, height));
   const canvas = document.createElement('canvas');
+  canvas.dataset.projectImage = '';
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d')!;

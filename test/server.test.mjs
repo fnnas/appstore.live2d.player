@@ -37,7 +37,7 @@ test('Cubism 2 manifests accept trailing commas and preserve old resource format
     "name": "demo,]",
     "model": "demo.moc",
     "textures": ["textures/图集.png",],
-    "motions": {"idle": [{"file":"idle.mtn", "sound":"idle.mp3", "fade_in": 250,}],},
+    "motions": {"idle": [{"file":"idle.mtn", "sound":"idle.mp3", "text":"臺詞", "fade_in": 250,}],},
     "expressions": [{"name":"smile","file":"smile.exp.json"}],
     "physics": "physics.json", "pose": "pose.json",
     "hit_areas": [{"id":"D_HEAD","name":"Head"}],
@@ -58,6 +58,7 @@ test('Cubism 2 manifests accept trailing commas and preserve old resource format
     parsed.assets.map(asset => [asset.type, asset.required]));
   assert.deepEqual(saved.model.hitAreas, parsed.model.hitAreas);
   assert.equal(saved.model.motions[0].entries[0].fadeIn, .25);
+  assert.equal(saved.model.motions[0].entries[0].text, '臺詞');
   assert.throws(() => parseModel(Buffer.from(source.toString().replace('demo.moc', '../demo.moc')), filename),
     { code: 'invalid-reference' });
   assert.throws(() => parseModel(Buffer.from('{"ordinary": [0,]}'), filename), { code: 'invalid-json' });

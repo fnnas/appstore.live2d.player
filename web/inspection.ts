@@ -9,7 +9,7 @@ const kinds: Record<string, MessageKey> = {
 };
 
 export function inspectResources(assets: Asset[], explain: (code: string) => Text) {
-  type State = 'resourceLoading' | 'resourceLoaded' | 'resourcePending';
+  type State = 'resourceLoading' | 'resourceLoaded' | 'resourcePending' | 'resourceReady';
   const rows = new Map<number, { entry: Asset; status: HTMLElement; kind: HTMLElement; timing: HTMLElement;
     state?: State; error?: string; request?: number; decode?: number; bytes?: number }>();
   const fragment = document.createDocumentFragment();
@@ -43,6 +43,13 @@ export function inspectResources(assets: Asset[], explain: (code: string) => Tex
   return {
     fragment,
     update,
+    audioAssets: () => [...rows.values()].filter(row => row.entry.type === 'audio').map(row => ({
+      id: row.entry.id, state: row.state, error: row.error ?? row.entry.error
+    })),
+    audioChecked: (id: number, error?: string) => {
+      const row = rows.get(id);
+      if (row && !row.state && !row.error) update(id, 'resourceReady', error);
+    },
     cacheKey: (id: number) => rows.get(id)?.entry.cacheKey,
     record: (id: number, value: { bytes?: number; request?: number; decode?: number }) => {
       const row = rows.get(id);

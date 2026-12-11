@@ -48,16 +48,19 @@
             <button id="retry" type="button" hidden data-i18n="retry"></button>
           </div>
         </div>
-        <div id="stage-tools" class="stage-tools" hidden>
-          <div class="pointer-modes" role="group" data-i18n-aria-label="pointerMode">
-            <button id="pointer-pan" type="button" aria-pressed="true" data-i18n="pointerPan"></button>
-            <button id="pointer-part" type="button" aria-pressed="false" data-i18n="pointerPart"></button>
+        <div class="stage-bottom">
+          <p id="motion-caption" class="motion-caption" role="status" dir="auto"></p>
+          <div id="stage-tools" class="stage-tools" hidden>
+            <div class="pointer-modes" role="group" data-i18n-aria-label="pointerMode">
+              <button id="pointer-pan" type="button" aria-pressed="true" data-i18n="pointerPan"></button>
+              <button id="pointer-part" type="button" aria-pressed="false" data-i18n="pointerPart"></button>
+            </div>
+            <button id="zoom-out" type="button" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
+            <span id="zoom-level" data-i18n-aria-label="zoomLevel">100%</span>
+            <button id="zoom-in" type="button" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
+            <button id="fit" type="button" data-i18n-title="fitShortcut" data-i18n="fit"></button>
+            <button id="exit-focus" type="button" hidden data-i18n="exitFullscreen"></button>
           </div>
-          <button id="zoom-out" type="button" data-i18n-aria-label="zoomOut" data-i18n-title="zoomOut">−</button>
-          <span id="zoom-level" data-i18n-aria-label="zoomLevel">100%</span>
-          <button id="zoom-in" type="button" data-i18n-aria-label="zoomIn" data-i18n-title="zoomIn">+</button>
-          <button id="fit" type="button" data-i18n-title="fitShortcut" data-i18n="fit"></button>
-          <button id="exit-focus" type="button" hidden data-i18n="exitFullscreen"></button>
         </div>
         <div id="import-status" class="import-status" hidden>
           <span id="import-message" role="status"></span>
@@ -90,11 +93,6 @@
               <label><input id="loop" type="checkbox"><span data-i18n="loop"></span></label>
               <label><span data-i18n="speed"></span><select id="play-speed"><option value=".25">0.25×</option><option value=".5">0.5×</option>
                 <option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>
-            </div>
-            <div id="audio-controls" class="control-row" hidden>
-              <label><input id="mute-motion" type="checkbox"><span data-i18n="mute"></span></label>
-              <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
-              <label id="lip-control" hidden><input id="audio-lips" type="checkbox"><span id="lip-control-label" data-i18n="lipSync"></span></label>
             </div>
             <details id="precise-playback">
               <summary data-i18n="precisePlayback"></summary>
@@ -156,6 +154,18 @@
             <label><span data-i18n="followGaze"></span><input id="follow" type="checkbox" role="switch" checked></label>
             <label><span data-i18n="tapMotion"></span><input id="tap-enabled" type="checkbox" role="switch" checked></label>
             <div>
+              <label><span data-i18n="showMotionText"></span><input id="show-motion-text" type="checkbox" role="switch" aria-describedby="caption-reason" disabled></label>
+              <p id="caption-reason" class="control-note" data-i18n="motionTextNone" hidden></p>
+            </div>
+            <div>
+              <label><span data-i18n="playMotionSound"></span><input id="motion-sound" type="checkbox" role="switch" aria-describedby="audio-reason" disabled></label>
+              <p id="audio-reason" class="control-note" hidden></p>
+              <div id="audio-controls" class="control-row" hidden>
+                <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
+                <label id="lip-control" hidden><span id="lip-control-label" data-i18n="lipSync"></span><input id="audio-lips" type="checkbox"></label>
+              </div>
+            </div>
+            <div>
               <label><span data-i18n="showHitboxes"></span><input id="show-hitboxes" type="checkbox" role="switch" aria-describedby="hitbox-reason"></label>
               <p id="hitbox-reason" class="control-note" hidden></p>
             </div>
@@ -209,6 +219,7 @@
             <summary data-i18n="loadDiagnostics"></summary>
             <div id="load-metrics" class="diagnostic-metrics"></div>
             <output id="frame-metrics"></output>
+            <p id="load-audio-status" class="control-note" hidden></p>
           </details>
           <div id="inspect-hitboxes" class="control-section"></div>
           <div id="inspect-assets" class="items"></div>

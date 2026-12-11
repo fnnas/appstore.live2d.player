@@ -2,6 +2,7 @@ import { PlayerModel } from './renderer';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
 import { localize, msg, t, type Text } from './i18n';
+import type { MessageKey } from './messages';
 
 const element = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => element<HTMLInputElement>(id);
@@ -30,7 +31,7 @@ function labels(entries: unknown): Map<string, Label> {
 }
 
 export function createControls({
-  toast, selectIdle, clearMotionSelection, stage, canvas, paintScene, sceneSize, canPlayAudio
+  toast, selectIdle, clearMotionSelection, stage, canvas, paintScene, sceneSize, isPreviewVisible, inspectAudio
 }: {
   toast: (message: Text) => void;
   selectIdle: () => void;
@@ -39,7 +40,8 @@ export function createControls({
   canvas: HTMLCanvasElement;
   paintScene: () => HTMLCanvasElement;
   sceneSize: () => number;
-  canPlayAudio: () => boolean;
+  isPreviewVisible: () => boolean;
+  inspectAudio: () => void;
 }) {
   let model: PlayerModel | null = null;
   let display: Record<string, Map<string, Label>> = {};
@@ -54,6 +56,17 @@ export function createControls({
     source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
   const sounds = new Map<PlayerModel, Sound>();
   const names = new WeakMap<PlayerModel, string>();
+  const captions = new WeakMap<NonNullable<PlayerModel['track']>, string>();
+  const caption = element('motion-caption');
+  const showMotionText = input('show-motion-text');
+  const captionPreference = 'live2d-player.show-motion-text';
+  let captionsEnabled = true;
+  try { captionsEnabled = localStorage.getItem(captionPreference) !== 'false'; } catch {}
+  showMotionText.onchange = () => {
+    captionsEnabled = showMotionText.checked;
+    try { localStorage.setItem(captionPreference, String(captionsEnabled)); } catch {}
+    syncCaption();
+  };
   const preferences = new WeakMap<PlayerModel, { mute: boolean; volume: number; lips: boolean; idle: boolean }>();
   function prefs(owner: PlayerModel) {
     let value = preferences.get(owner);
@@ -78,7 +91,7 @@ export function createControls({
     owner.resetMotionSync();
   }
 
-  function setAudio(data: Blob, owner: PlayerModel, mapping?: string) {
+  function setAudio(data: Blob, owner: PlayerModel, mapping: string | undefined, onDecodeError: () => void) {
     resetAudio(owner);
     const audio = new Audio();
     const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false,
@@ -87,6 +100,7 @@ export function createControls({
     audio.src = sound.url;
     audio.addEventListener('error', () => {
       if (sounds.get(owner) !== sound) return;
+      onDecodeError();
       toast(msg('audioDecodeFailed'));
       resetAudio(owner);
     }, { once: true });
@@ -157,7 +171,7 @@ export function createControls({
     const { audio } = sound;
     const time = track.time;
     const validTime = Number.isFinite(audio.duration) && time < audio.duration;
-    const shouldPlay = canPlayAudio() && !document.hidden && !owner.paused && !owner.previewPose && time < track.duration &&
+    const shouldPlay = isPreviewVisible() && !document.hidden && !owner.paused && !owner.previewPose && time < track.duration &&
       (!Number.isFinite(audio.duration) || validTime);
     if (validTime && (force || Math.abs(audio.currentTime - time) > .22)) audio.currentTime = time;
     if (!shouldPlay) audio.pause();
@@ -178,6 +192,13 @@ export function createControls({
       for (const value of sound.samples) energy += value * value;
       owner.lipLevel = Math.min(1, Math.sqrt(energy / sound.samples.length) * 4);
     } else owner.lipLevel = 0;
+  }
+
+  function syncCaption() {
+    const track = model?.track;
+    const text = track && track.time < track.duration && !model?.previewPose && showMotionText.checked && isPreviewVisible()
+      ? captions.get(track) ?? '' : '';
+    if (caption.textContent !== text) caption.textContent = text;
   }
 
   function transport() {
@@ -205,6 +226,7 @@ export function createControls({
   }
 
   function showTrack() {
+    syncCaption();
     const name = (model && names.get(model)) || msg('noMotionSelected');
     localize(element('playing-name'), name);
     localize(element('playing-name'), name, 'title');
@@ -231,10 +253,11 @@ export function createControls({
     setPause(true);
   }
 
-  function started(name: string | undefined, owner: PlayerModel) {
+  function started(name: string | undefined, owner: PlayerModel, text?: string) {
     resetAudio(owner);
     if (name) names.set(owner, name);
     else names.delete(owner);
+    if (owner.track && text) captions.set(owner.track, text);
     if (model === owner) showTrack();
   }
 
@@ -250,7 +273,7 @@ export function createControls({
     owner.paused = value;
     activateAudio(owner);
     syncAudio(owner, true);
-    if (model === owner) transport();
+    if (model === owner) { transport(); syncCaption(); }
   }
 
   function updateView() {
@@ -539,6 +562,10 @@ export function createControls({
       parts: labels(info?.Parts),
       groups: labels(info?.ParameterGroups)
     };
+    const hasCaption = Boolean(model?.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.text)));
+    showMotionText.disabled = !hasCaption;
+    showMotionText.checked = hasCaption && captionsEnabled;
+    element('caption-reason').hidden = hasCaption;
     showTrack();
     const hitboxReason = element('hitbox-reason');
     hitboxReason.hidden = !model || model.hasHitboxes;
@@ -558,7 +585,6 @@ export function createControls({
     input('physics-enabled').checked = model.physics;
     input('pose-enabled').checked = model.pose;
     input('auto-idle').checked = prefs(model).idle;
-    input('mute-motion').checked = prefs(model).mute;
     input('motion-volume').valueAsNumber = prefs(model).volume;
     input('audio-lips').checked = prefs(model).lips;
     input('follow').disabled = !model.hasFollow;
@@ -574,8 +600,6 @@ export function createControls({
     const hasIdle = model.spec.motions.some((group: any) => /^idle$/i.test(group.name));
     input('auto-idle').disabled = !hasIdle;
     element('physics-forces').hidden = !model.hasPhysicsForces;
-    const sound = model.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.sound != null));
-    element('audio-controls').hidden = !sound;
     element('lip-control').hidden = !model.lipIds.length && !model.hasMotionSync;
     localize(element('lip-control-label'), msg(model.hasMotionSync ? 'motionSync' : 'lipSync'));
     input('model-filter').value = '';
@@ -615,6 +639,18 @@ export function createControls({
     }
     if (tab === 'model') showFields();
     if (tab === 'view') updateView();
+    if (tab === 'interaction' || tab === 'inspect') inspectAudio();
+  }
+  function audioStatus(available: boolean, reason?: MessageKey) {
+    const toggle = input('motion-sound');
+    toggle.disabled = !available;
+    toggle.checked = Boolean(model && available && !prefs(model).mute);
+    element('audio-controls').hidden = !available;
+    for (const id of ['audio-reason', 'load-audio-status']) {
+      const status = element(id);
+      status.hidden = !reason;
+      localize(status, reason ? msg(reason) : '');
+    }
   }
   for (const tab of ['play', 'view', 'interaction', 'model', 'inspect']) button(`${tab}-tab`).onclick = () => setTab(tab);
   button('pause').onclick = () => {
@@ -651,9 +687,9 @@ export function createControls({
     model.speed = Number(select('play-speed').value);
     applyAudio(model);
   };
-  for (const name of ['mute-motion', 'motion-volume', 'audio-lips']) input(name).oninput = () => {
+  for (const name of ['motion-sound', 'motion-volume', 'audio-lips']) input(name).oninput = () => {
     if (!model) return;
-    Object.assign(prefs(model), { mute: input('mute-motion').checked,
+    Object.assign(prefs(model), { mute: !input('motion-sound').checked,
       volume: input('motion-volume').valueAsNumber, lips: input('audio-lips').checked });
     applyAudio(model);
   };
@@ -725,13 +761,17 @@ export function createControls({
   };
 
   return {
-    bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart,
-    syncSounds() { for (const owner of sounds.keys()) syncAudio(owner); },
+    bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart, audioStatus,
+    syncPlayback() {
+      for (const owner of sounds.keys()) syncAudio(owner);
+      syncCaption();
+    },
     idle: (owner: PlayerModel) => prefs(owner).idle,
     tick(time: number) {
       for (const owner of sounds.keys()) syncAudio(owner);
       if (!model || time - lastRefresh < 100) return;
       lastRefresh = time;
+      syncCaption();
       updateView();
       if (!element('play-pane').hidden) transport();
       if (!element('model-pane').hidden && !element('panel').hidden) {

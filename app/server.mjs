@@ -177,8 +177,8 @@ export function createPlayerServer({
     }
   }
 
-  async function fetchRemote(url, limit, privateOrigin, signal) {
-    const result = await remote(url, limit, { clientSignal: signal, privateOrigin });
+  async function fetchRemote(url, limit, privateOrigin, signal, head = false) {
+    const result = await remote(url, limit, { clientSignal: signal, privateOrigin, head });
     signal.throwIfAborted();
     return result;
   }
@@ -242,6 +242,14 @@ export function createPlayerServer({
     return { id: openSession(uid, null, resources, inventory, network), model, warnings: [], assets: inventory };
   }
 
+  async function readRemoteAsset(network, asset, signal, head = false) {
+    try { return await fetchRemote(asset.file, asset.maximum, network.privateOrigin, signal, head); }
+    catch (error) {
+      if (error.code !== 'remote-missing' || !asset.fallback) throw error;
+      return fetchRemote(asset.fallback.file, asset.maximum, network.privateOrigin, signal, head);
+    }
+  }
+
   // Both playback and saving use the original bytes for each resource in this session.
   async function remoteBytes(res, network, asset, consume) {
     return remoteTransfer(res, async signal => {
@@ -253,7 +261,7 @@ export function createPlayerServer({
         if (!pending) break;
         await pending.catch(() => {});
       }
-      const pending = fetchRemote(asset.file, asset.maximum, network.privateOrigin, signal).then(async ({ data }) => {
+      const pending = readRemoteAsset(network, asset, signal).then(async ({ data }) => {
         const total = network.bytes - (network.sizes.get(asset.id) ?? 0) + data.length;
         if (total > maxModelBytes) throw new PlayerError('too-large', 413);
         network.sizes.set(asset.id, data.length);
@@ -373,10 +381,18 @@ export function createPlayerServer({
     let total = 0;
     for (let offset = 0; offset < assets.length; offset += 16) {
       const group = assets.slice(offset, offset + 16);
-      const allowed = await check(group.map(asset => asset.file));
+      const allowed = await check(group.flatMap(asset => asset.fallback ? [asset.file, asset.fallback.file] : [asset.file]));
       const results = await Promise.all(group.map(async asset => {
         if (!allowed.has(asset.file)) return new PlayerError('user-denied', 403);
-        try { return await files.probe(asset.file, asset.maximum); }
+        try {
+          try { return await files.probe(asset.file, asset.maximum); }
+          catch (error) {
+            if (error.code !== 'missing-file' || !asset.fallback || !allowed.has(asset.fallback.file)) throw error;
+            const size = await files.probe(asset.fallback.file, asset.maximum);
+            Object.assign(asset, asset.fallback);
+            return size;
+          }
+        }
         catch (error) {
           if (!(error instanceof PlayerError)) throw error;
           return error;
@@ -476,6 +492,27 @@ export function createPlayerServer({
       const cacheRoute = /^\/api\/asset\/([a-f0-9]{64})$/.exec(route);
       const leaseRoute = /^\/api\/preview\/([a-f0-9-]{36})$/.exec(route);
       const saveRoute = /^\/api\/preview\/([a-f0-9-]{36})\/save$/.exec(route);
+      const audioStatus = /^\/api\/preview\/([a-f0-9-]{36})\/audio\/(0|[1-9][0-9]{0,2})$/.exec(route);
+      if (req.method === 'GET' && audioStatus) {
+        const session = ownSession(audioStatus[1], uid);
+        const asset = session.resources.get(Number(audioStatus[2]));
+        if (!session.network || asset?.type !== 'audio') throw new PlayerError('not-found', 404);
+        if (session.network.privateOrigin && req.headers['x-trim-isadmin'] !== 'true') {
+          throw new PlayerError('remote-admin', 403);
+        }
+        if (!session.network.sizes.has(asset.id)) {
+          try {
+            await useSession(session, () =>
+              remoteTransfer(res, signal => readRemoteAsset(session.network, asset, signal, true)));
+          } catch (error) {
+            if (!(error instanceof PlayerError) || error.code === 'busy') throw error;
+            json(res, 200, { error: error.code });
+            return;
+          }
+        }
+        res.writeHead(204).end();
+        return;
+      }
       if (req.method === 'POST' && saveRoute) {
         const body = await input(req);
         const session = ownSession(saveRoute[1], uid);

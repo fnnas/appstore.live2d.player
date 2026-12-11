@@ -106,12 +106,6 @@ const page = await browser.newPage({
   extraHTTPHeaders: auth, colorScheme: 'light', locale: 'zh-CN', viewport: { width: 1000, height: 740 }
 });
 await page.addInitScript(() => {
-  const NativeAudio = window.Audio;
-  window.Audio = function (...args) {
-    const audio = new NativeAudio(...args);
-    window.testMotionAudio = audio;
-    return audio;
-  };
   window.testMeshDraws = 0;
   window.testPartLabels = [];
   const fillText = CanvasRenderingContext2D.prototype.fillText;
@@ -609,41 +603,6 @@ try {
   await page.locator('#submit-url').click();
   await waitForModel('Haru');
   await page.locator('#controls').click();
-  const audioAction = page.locator('#motions').getByRole('button', { name: /26|06|talk/i }).first();
-  await audioAction.click();
-  await page.waitForFunction(() => window.testMotionAudio?.readyState >= 2);
-  await page.locator('#mute-motion').check();
-  assert.equal(await page.evaluate(() => window.testMotionAudio.muted), true);
-  await page.locator('#play-speed').selectOption('1.5');
-  assert.equal(await page.evaluate(() => window.testMotionAudio.playbackRate), 1.5);
-  await page.locator('#timeline').evaluate(el => {
-    el.value = String(Number(el.max) / 2);
-    el.dispatchEvent(new Event('input'));
-  });
-  await page.getByRole('button', { name: '继续播放' }).waitFor();
-  assert.equal(await page.evaluate(() => window.testMotionAudio.paused), true);
-  await page.locator('#timeline').evaluate(el => {
-    el.value = el.max;
-    el.dispatchEvent(new Event('input'));
-  });
-  await page.getByRole('button', { name: '继续播放' }).click();
-  await page.waitForFunction(() => {
-    const input = document.getElementById('timeline');
-    return input.valueAsNumber < Number(input.max) / 2;
-  });
-  await page.waitForFunction(() => window.testMotionAudio && !window.testMotionAudio.paused);
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  assert.equal(await page.evaluate(() => window.testMotionAudio.paused), true);
-  await page.evaluate(() => {
-    delete document.hidden;
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  await page.waitForFunction(() => window.testMotionAudio && !window.testMotionAudio.paused);
-  await page.locator('#stop-motion').click();
-  assert.equal(await page.locator('#timeline').isDisabled(), true);
   assert.deepEqual(errors, []);
   // Explicitly cause and recover a local Chromium graphics reset.
   const extension = await page.locator('#canvas').evaluate(canvas => {
@@ -829,6 +788,7 @@ try {
   await waitForModel('Kei_vowels');
   await page.locator('#controls').click();
   await page.locator('#motions').getByRole('button', { name: '01_kei_en', exact: true }).click();
+  await page.locator('#interaction-tab').click();
   await page.locator('#lip-control').getByText('MotionSync', { exact: true }).waitFor();
   assert.equal(await page.locator('#audio-lips').isChecked(), true);
   await page.locator('#model-tab').click();

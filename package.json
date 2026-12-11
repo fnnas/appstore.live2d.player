@@ -6,8 +6,8 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/server.test.mjs test/remote.test.mjs test/i18n.test.mjs test/motion.test.mjs",
-    "test:browser": "node test/browser.mjs",
+    "test": "node --test test/server.test.mjs test/remote.test.mjs test/i18n.test.mjs test/motion.test.mjs test/viewerex.test.mjs",
+    "test:browser": "node test/browser.mjs && node test/motion-audio-browser.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs"
   },
   "devDependencies": {

@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { PlayerError, inside } from './access.mjs';
+import { alternateVoice } from './formats/live2dviewerex/voice.mjs';
 
 const MiB = 1024 * 1024;
 export const manifestLimit = 2 * MiB;
@@ -150,7 +151,8 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     Expressions: array(json.expressions).map(entry => ({ File: entry?.file, Name: entry?.name })),
     Motions: Object.fromEntries(Object.entries(object(json.motions) ? json.motions : {}).map(([group, entries]) => [
       group, array(entries).map(entry => ({
-        File: entry?.file, Sound: entry?.sound, FadeInTime: entry?.fade_in / 1000, FadeOutTime: entry?.fade_out / 1000
+        File: entry?.file, Sound: entry?.sound, Text: entry?.text,
+        FadeInTime: entry?.fade_in / 1000, FadeOutTime: entry?.fade_out / 1000
       }))
     ]))
   } : json?.FileReferences;
@@ -196,7 +198,14 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     name: name.slice(0, 120),
     entries: array(entries).map(entry => {
       const asset = register(entry?.File, 'motion');
-      return { asset, sound: optionalAsset(entry.Sound, 'audio'), name: assets[asset].name.replace(/\.(?:motion3\.json|mtn)$/i, ''),
+      const sound = optionalAsset(entry.Sound, 'audio');
+      if (legacy && sound !== null) {
+        const alternate = alternateVoice(json.version, file, entry.File, entry.Sound);
+        if (alternate) assets[sound].fallback ??= resolve(file, alternate, formats.audio[0]);
+      }
+      return { asset, sound, name: assets[asset].name.replace(/\.(?:motion3\.json|mtn)$/i, ''),
+        invalidSound: sound === null && entry.Sound != null && entry.Sound !== '' ? true : undefined,
+        text: typeof entry.Text === 'string' ? entry.Text.trim().slice(0, 2000) || undefined : undefined,
         motionSync: typeof entry.MotionSync === 'string' ? entry.MotionSync.slice(0, 120) : undefined,
         fadeIn: range(entry.FadeInTime), fadeOut: range(entry.FadeOutTime) };
     })

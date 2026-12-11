@@ -36,7 +36,9 @@ Preserve fnOS user and directory authorization checks and the destination checks
 
 ## Testing
 
-Place backend regression cases in `test/*.test.mjs` and browser flows in `test/browser.mjs`. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser smoke test for playback, scene controls, and PNG export changes.
+Split automated tests by feature or format. Use `test/<feature>.test.mjs` for backend regressions and `test/<feature>-browser.mjs` for dedicated browser flows. Keep `test/browser.mjs` for cross-feature smoke coverage and register new routine suites in `package.json`.
+
+Record online reproduction cases in `test/README.md` with the model URL, the steps to reproduce, and the expected behavior. Keep routine tests reproducible with local fixtures. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser suite for playback, scene controls, and PNG export changes.
 
 ## Markdown Formatting
 

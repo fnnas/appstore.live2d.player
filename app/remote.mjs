@@ -92,12 +92,13 @@ async function destination(url, resolve, privateOrigin, signal) {
   return found.find(({ address }) => isIP(address) === 4)?.address ?? found[0].address;
 }
 
-export async function curlGet(url, address, limit, signal) {
+export async function curlGet(url, address, limit, signal, head = false) {
   const port = url.port || (url.protocol === 'https:' ? '443' : '80');
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const args = ['--disable', '--silent', '--noproxy', '*', '--globoff', '--http1.1',
     '--proto', '=http,https', '--connect-timeout', '5', '--max-time', '15',
     '--max-filesize', String(limit), '--compressed', '--include'];
+  if (head) args.push('--head');
   if (!isIP(host)) args.push('--resolve', `${host}:${port}:${isIP(address) === 6 ? `[${address}]` : address}`);
   const child = spawn('curl', [...args, '--', url.href], {
     stdio: ['ignore', 'pipe', 'ignore'], env: { PATH: process.env.PATH }, signal, windowsHide: true
@@ -133,7 +134,7 @@ export async function curlGet(url, address, limit, signal) {
           location = redirect?.slice(9).trim();
         }
         if (status === undefined) continue;
-        if (status !== 200) return { status, location };
+        if (head || status !== 200) return { status, location };
         chunk = headers;
         headers = Buffer.alloc(0);
       }
@@ -152,7 +153,7 @@ export async function curlGet(url, address, limit, signal) {
 }
 
 export function createRemoteReader({ resolve = lookup, request = curlGet } = {}) {
-  return async (value, maximum, { clientSignal, privateOrigin } = {}) => {
+  return async (value, maximum, { clientSignal, privateOrigin, head } = {}) => {
     const deadline = AbortSignal.timeout(18000);
     const signal = clientSignal ? AbortSignal.any([deadline, clientSignal]) : deadline;
     let url = remoteUrl(value);
@@ -160,7 +161,7 @@ export function createRemoteReader({ resolve = lookup, request = curlGet } = {})
       for (let hop = 0; hop < 5; hop++) {
         const address = await destination(url, resolve, privateOrigin, signal);
         signal.throwIfAborted();
-        const result = await request(url, address, maximum, signal);
+        const result = await request(url, address, maximum, signal, head);
         if (result.status === 200) return { data: result.data, url: url.href };
         if (redirects.has(result.status) && result.location) {
           url = remoteUrl(result.location, url);
@@ -168,6 +169,7 @@ export function createRemoteReader({ resolve = lookup, request = curlGet } = {})
         }
         if (result.status === 404 || result.status === 410) throw new PlayerError('remote-missing', 404);
         if (result.status === 401 || result.status === 403) throw new PlayerError('remote-denied', 403);
+        if (head && [405, 501].includes(result.status)) throw new PlayerError('remote-probe-unsupported', 405);
         throw new PlayerError('remote-fetch', 502);
       }
       throw new PlayerError('remote-redirect', 502);

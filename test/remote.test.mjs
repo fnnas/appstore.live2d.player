@@ -46,6 +46,10 @@ test('curl reads the final response after informational headers', async t => {
     address, 64, AbortSignal.timeout(4000));
   assert.equal(result.status, 200);
   assert.equal(result.data.toString(), 'model');
+  const status = await curlGet(new URL(`http://${address}:${server.address().port}/model.json`),
+    address, 64, AbortSignal.timeout(4000), true);
+  assert.equal(status.status, 200);
+  assert.equal(status.data, undefined);
 });
 
 test('canceling a preview also cancels waiting for a DNS answer', async () => {

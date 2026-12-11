@@ -2,6 +2,7 @@ import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
+import { summarizeAudio } from './audio-inspection';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './formats/cubism2/runtime';
@@ -52,6 +53,7 @@ type Actor = {
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
 const cast: Actor[] = [];
+const audioChecks = new WeakSet<Actor>();
 const savesInProgress = new WeakSet<Actor>();
 const modelLimit = 8;
 const scenePixelLimit = 96 * 1024 * 1024;
@@ -69,7 +71,8 @@ const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; 
 const comparing = () => compareSaved.size === 2;
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
-  canPlayAudio: () => !projectDocumentOpen,
+  isPreviewVisible: () => !projectDocumentOpen,
+  inspectAudio: () => { if (selected) void checkActorAudio(selected); },
   selectIdle: () => playIdle(),
   clearMotionSelection: () => {
     if (!selected) return;
@@ -174,6 +177,7 @@ function selectActor(actor: Actor | null) {
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
   if (actor) {
+    refreshAudioStatus(actor);
     ui('inspect-assets').replaceChildren(actor.inspection.fragment);
     actor.inspection.refresh();
     showDiagnostics(actor);
@@ -276,6 +280,9 @@ function setPanel(open: boolean) {
   panelOpen = open;
   ui('panel').hidden = !open || !renderer || projectDocumentOpen;
   ui('controls').setAttribute('aria-expanded', String(!ui('panel').hidden));
+  if (selected && !ui('panel').hidden && (!ui('interaction-pane').hidden || !ui('inspect-pane').hidden)) {
+    void checkActorAudio(selected);
+  }
 }
 function stop() {
   clearStageProject();
@@ -305,7 +312,7 @@ function clearStageProject() {
     if (selected) ui('model-name').textContent = selected.label;
     ui<HTMLButtonElement>('controls').disabled = !selected;
     setPanel(panelOpen);
-    panelControls.syncSounds();
+    panelControls.syncPlayback();
   }
   timelineOwner = undefined;
 }
@@ -387,6 +394,37 @@ async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
     throw error;
   }
 }
+function refreshAudioStatus(actor: Actor) {
+  if (actor !== selected) return;
+  const invalidSound = actor.model.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.invalidSound));
+  const { available, reason } = summarizeAudio(actor.inspection.audioAssets(), invalidSound);
+  panelControls.audioStatus(available, reason);
+}
+
+async function checkActorAudio(actor: Actor) {
+  if (!actor.remote || audioChecks.has(actor)) return;
+  const pending = actor.inspection.audioAssets().filter(asset => !asset.state && !asset.error);
+  if (!pending.length) return;
+  audioChecks.add(actor);
+  const { signal } = actor.lease;
+  try {
+    for (const asset of pending) {
+      try {
+        const res = await fetch(`${base}/api/preview/${actor.session}/audio/${asset.id}`, { signal });
+        if (res.status === 429 || res.status === 410) break;
+        const code = res.status === 204 ? undefined : (await res.json().catch(() => ({}))).error ?? 'internal';
+        actor.inspection.audioChecked(asset.id, code);
+      } catch {
+        if (signal.aborted) break;
+        actor.inspection.audioChecked(asset.id, 'remote-fetch');
+      }
+      refreshAudioStatus(actor);
+    }
+  } finally {
+    audioChecks.delete(actor);
+  }
+}
+
 const buffer = (id: string, asset: number, signal: AbortSignal, inspect: Actor['inspection']) =>
   loadAsset(id, asset, signal, inspect, response => response.arrayBuffer());
 
@@ -412,7 +450,7 @@ function showProjectDocument(filename: string) {
   ui('empty').hidden = true;
   ui<HTMLButtonElement>('controls').disabled = true;
   setPanel(panelOpen);
-  panelControls.syncSounds();
+  panelControls.syncPlayback();
   ui('project-stage-close').focus();
 }
 
@@ -446,7 +484,11 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
   const bitmaps: ImageBitmap[] = [];
   try {
     const diagnostics = measurePreview(start, performance.now() - start);
-    const inspection = inspectResources(assets ?? [], code => explain(new RequestError(code)));
+    const inspection = inspectResources(assets ?? [], code => {
+      if (code === 'audio-decode-failed') return msg('audioDecodeFailed');
+      if (code === 'remote-probe-unsupported') return msg('motionSoundUnavailable');
+      return explain(new RequestError(code));
+    });
     const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true });
     if (!gl || gl.isContextLost()) throw Error('webgl');
     const maxTextureSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
@@ -784,16 +826,27 @@ async function playMotion(entry: any, actor = selected, idle = false) {
     model.motion(data, entry, idle);
     if (!idle && timelineOwner === model) clearStageProject();
     actor.motion = idle ? undefined : entry;
-    panelControls.started(entry.name, model);
+    panelControls.started(entry.name, model, entry.text);
     if (!idle) panelControls.setPause(false, model);
     if (selected === actor) highlightEntry('motions', actor.motion);
-    if (entry.sound != null) {
-      const sound = await loadAsset(session, entry.sound, signal, actor.inspection, response => response.blob());
-      if (stamp === actor.motionRequest && !signal.aborted) panelControls.setAudio(sound, model, entry.motionSync);
-    }
   } catch (error) {
     if (error instanceof Error && error.message === 'motion-invalid') actor.inspection.update(entry.asset, undefined, 'motion-invalid');
     if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error));
+    return;
+  }
+  if (entry.sound == null) return;
+  try {
+    const sound = await loadAsset(session, entry.sound, signal, actor.inspection, response => response.blob());
+    if (stamp === actor.motionRequest && !signal.aborted) {
+      panelControls.setAudio(sound, model, entry.motionSync, () => {
+        actor.inspection.update(entry.sound, undefined, 'audio-decode-failed');
+        refreshAudioStatus(actor);
+      });
+    }
+  } catch (error) {
+    if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error));
+  } finally {
+    refreshAudioStatus(actor);
   }
 }
 function playIdle(actor = selected) {
@@ -1124,7 +1177,9 @@ function endPointer(event: PointerEvent) {
   if (!area) return;
   const clean = (value: string) => value.toLowerCase().replace(/[\s_-]/g, '');
   const group = renderer.spec.motions.find((motion: any) => clean(motion.name) === `tap${clean(area.name)}`);
-  if (group?.entries.length) void playMotion(group.entries[0]);
+  if (!group?.entries.length) return;
+  const previous = group.entries.some((entry: any) => entry.text) ? group.entries.indexOf(selected?.motion) : -1;
+  void playMotion(group.entries[(previous + 1) % group.entries.length]);
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   canvas.addEventListener(event, endPointer);

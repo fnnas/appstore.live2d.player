@@ -22,6 +22,7 @@
 | `model-statistics-browser.mjs` | 模型几何统计、切换角色以及图集与部件定位。有本地 Aite 样本时也验证 Cubism 2 |
 | `motion-curves-browser.mjs` | 动作曲线过滤、数值、跳转、切换角色和无曲线动作。有本地 Aite 样本时也验证 `.mtn` |
 | `motion-file-browser.mjs` | 独立动作的直接打开、本地列表和网址入口、授权、事件跳转、逐帧取样及返回原场景 |
+| `physics-config-browser.mjs` | 独立物理配置、模型内查看、参数筛选、分页、手机布局及缺失和损坏提示 |
 
 单独运行某组时可直接执行对应文件，例如 `node test/motion-browser.mjs`。
 
@@ -37,6 +38,7 @@
 - `model-statistics.test.mjs` 覆盖纹理内存估算、网格统计和遮罩组合计数。
 - `motion-curves.test.mjs` 覆盖 Bézier、线性、两种阶跃及连续段的边界采样。
 - `motion-file.test.mjs` 检查独立动作扩展名、读取限额和 Linux 文件列表。
+- `physics-config.test.mjs` 检查 `.physics3.json` 的映射、粒子、缺省字段和 Linux 文件列表。
 - `linux-files.test.mjs`、`project-access.test.mjs` 和 `remote-save.test.mjs` 分别覆盖 Linux 文件读取、工程访问与云端模型保存。
 - `remote.test.mjs` 覆盖远程地址、请求限制和会话缓存。`viewerex.test.mjs` 覆盖备用音频、访问限制及保存时复用数据。
 - `i18n.test.mjs` 和 `motion.test.mjs` 分别覆盖语言目录一致性与动作数据修复。

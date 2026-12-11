@@ -56,6 +56,7 @@ type Actor = {
   label: string; pixels: number; remote: boolean;
   inspection: ReturnType<typeof inspectResources>;
   diagnostics: ReturnType<typeof measurePreview>;
+  physicsFile?: ArrayBuffer;
   textures: ModelDefinition['textures'];
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
@@ -222,6 +223,7 @@ function selectActor(actor: Actor | null) {
   modelCheck.select(actor);
   tapDiagnostics.select(actor);
   modelStatistics.select(actor);
+  updatePhysicsButton(actor);
   ui<HTMLInputElement>('motion-file').accept = renderer?.spec.legacy ? '.mtn' : '.motion3.json';
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
@@ -615,7 +617,8 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
     const textures = bitmaps.map(({ width, height }) => ({ width, height }));
-    return { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad };
+    const physicsFile = model.legacy ? undefined : physics;
+    return { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad, physicsFile };
   } catch (error) {
     releaseSession(id);
     next?.dispose();
@@ -753,13 +756,14 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     }
     signal.throwIfAborted();
     if (!prepared) throw Error('not-model');
-    const { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad } = prepared;
+    const { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad,
+      physicsFile } = prepared;
     clearStageProject();
     const wasEmpty = !cast.length;
     if (resolvedMode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
     const actor: Actor = { model: next, source: resolvedSource, runtimeSource, session: id, lease: new AbortController(), display: displayInfo,
-      pixels, textures, label, remote, inspection, diagnostics, motionRequest: 0, expressionRequest: 0 };
+      pixels, textures, label, remote, inspection, diagnostics, physicsFile, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
       first.panX = -canvas.clientWidth * .21;
@@ -1361,6 +1365,33 @@ function openAtlas(actor: Actor, slot?: number) {
 ui('open-atlas').onclick = () => {
   if (selected) openAtlas(selected);
 };
+function updatePhysicsButton(actor: Actor | null) {
+  const trigger = ui<HTMLButtonElement>('open-physics-config');
+  trigger.disabled = !actor?.physicsFile;
+  const reason = ui('physics-config-reason');
+  reason.hidden = !trigger.disabled;
+  if (!reason.hidden) {
+    const declared = actor?.inspection.inventory().some(asset => asset.type === 'physics');
+    localize(reason, msg(declared && !actor?.model.spec.legacy
+      ? 'physicsConfigurationUnavailable' : 'physicsConfigurationMissing'));
+  }
+}
+const physicsDialog = ui<HTMLDialogElement>('physics-config');
+const physicsContent = ui('physics-config-content');
+ui('open-physics-config').onclick = async () => {
+  const actor = selected;
+  if (!actor?.physicsFile || physicsDialog.open) return;
+  try {
+    const { createPhysicsFileView } = await import('./formats/physics3/view');
+    if (selected !== actor || projectDocumentOpen || physicsDialog.open) return;
+    physicsContent.replaceChildren(createPhysicsFileView(actor.physicsFile));
+    physicsContent.scrollTop = 0;
+    physicsDialog.showModal();
+  } catch (error) { toast(explain(error)); }
+};
+physicsDialog.addEventListener('close', () => {
+  if (!physicsDialog.open) physicsContent.replaceChildren();
+});
 const motionFile = ui<HTMLInputElement>('motion-file');
 ui('open-motion-file').onclick = () => motionFile.click();
 motionFile.onchange = async () => {

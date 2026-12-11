@@ -1,4 +1,5 @@
 import { projectFormat } from '../../app/formats/project/format.mjs';
+import { localize, msg } from '../i18n';
 import type { Scene } from './can3/animation';
 import { modelPreview, type AnimationTarget } from './can3/model-preview';
 
@@ -74,6 +75,13 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
       const { legacyMotion } = await import('./cubism2/animation');
       const { showMotionFile } = await import('../motion-curves/file-view');
       release = showMotionFile(legacyMotion(bytes, {}), view);
+      break;
+    }
+    case 'physics3': {
+      const { createPhysicsFileView } = await import('./physics3/view');
+      const heading = document.createElement('h2');
+      localize(heading, msg('physicsConfiguration'));
+      view.append(heading, createPhysicsFileView(bytes));
       break;
     }
     default: throw Error('invalid-project');

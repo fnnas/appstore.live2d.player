@@ -10,11 +10,13 @@ export function projectFormat(filename) {
   if (/\.paramctrl3\.json$/i.test(filename)) return 'paramctrl3';
   if (/\.motion3\.json$/i.test(filename)) return 'motion3';
   if (/\.mtn$/i.test(filename)) return 'mtn';
+  if (/\.physics3\.json$/i.test(filename)) return 'physics3';
   return null;
 }
 
 export function projectReadLimit(format) {
   if (format === 'paramctrl3') return 2 * 1024 * 1024;
+  if (format === 'physics3') return 4 * 1024 * 1024;
   if (format === 'motion3' || format === 'mtn') return 8 * 1024 * 1024;
   return projectLimit;
 }

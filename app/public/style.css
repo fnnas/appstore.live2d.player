@@ -421,6 +421,21 @@ dialog::backdrop { background: var(--backdrop); }
 .project-tree li { padding: 2px 0; overflow-wrap: anywhere; }
 .project-tree strong { margin-inline-end: 12px; }
 .project-tree code { white-space: pre-wrap; overflow-wrap: anywhere; }
+#physics-config { width: min(860px, calc(100vw - 24px)); }
+#physics-config-content { max-height: 67dvh; }
+.physics-view { min-width: 0; }
+.physics-group-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); }
+.physics-group-controls > * { min-height: 34px; }
+.physics-group-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.physics-group-details h3 { margin: 8px 0 4px; font-size: 1rem; }
+.physics-table-scroll { overflow-x: auto; border: 1px solid var(--border); border-radius: 7px; }
+.physics-table-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.physics-table { width: 100%; border-collapse: collapse; text-align: start; }
+.physics-table :is(th, td) { text-align: inherit; padding: 5px 8px; vertical-align: top; font-variant-numeric: tabular-nums; }
+.physics-table th { background: var(--field); white-space: nowrap; font-weight: 600; }
+.physics-table td { border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.physics-table td:first-child { min-width: 6em; }
+.physics-table-pages { margin-top: 5px; justify-content: end; font-variant-numeric: tabular-nums; }
 #atlas { width: min(960px, 95vw); }
 #atlas-handle { cursor: grab; touch-action: none; user-select: none; }
 #atlas[data-moving] #atlas-handle { cursor: grabbing; }

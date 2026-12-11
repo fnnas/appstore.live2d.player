@@ -193,6 +193,11 @@
             <label><span data-i18n="physics"></span><input id="physics-enabled" type="checkbox" role="switch" checked></label>
             <label><span data-i18n="poseEffects"></span><input id="pose-enabled" type="checkbox" role="switch" checked></label>
           </div>
+          <div class="control-section">
+            <button id="open-physics-config" type="button" data-i18n="viewPhysicsConfiguration"
+              aria-describedby="physics-config-reason" aria-haspopup="dialog" disabled></button>
+            <p id="physics-config-reason" class="control-note" hidden></p>
+          </div>
           <details id="physics-forces" class="control-section">
             <summary data-i18n="physicsForces"></summary>
             <div class="force-grid">
@@ -294,6 +299,13 @@
       <p id="comparison-diff-summary" class="control-note" role="status"></p>
       <div id="comparison-diff-results"></div>
     </div>
+  </dialog>
+  <dialog id="physics-config" aria-labelledby="physics-config-title">
+    <div class="browser-head">
+      <strong id="physics-config-title" data-i18n="physicsConfiguration"></strong>
+      <form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form>
+    </div>
+    <div id="physics-config-content" class="browser-content"></div>
   </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
     <div id="atlas-handle" class="browser-head"><strong id="atlas-title" data-i18n="textureAtlas"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>

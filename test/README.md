@@ -20,6 +20,7 @@
 | `tap-diagnostics-browser.mjs` | 判定区域命中、动作及音频结果、拖动处理和角色各自的点按记录 |
 | `model-comparison-browser.mjs` | 模型差异、参数及部件定位、交换 A/B 顺序及手机布局 |
 | `model-statistics-browser.mjs` | 模型几何统计、切换角色以及图集与部件定位。有本地 Aite 样本时也验证 Cubism 2 |
+| `motion-curves-browser.mjs` | 动作曲线过滤、数值、跳转、切换角色和无曲线动作。有本地 Aite 样本时也验证 `.mtn` |
 
 单独运行某组时可直接执行对应文件，例如 `node test/motion-browser.mjs`。
 
@@ -33,6 +34,7 @@
 - `tap-diagnostics.test.mjs` 覆盖本地动作组与语音文件不可用时保留原因。
 - `model-comparison.test.mjs` 覆盖字段 ID 匹配、动作组顺序和纹理槽位差异。
 - `model-statistics.test.mjs` 覆盖纹理内存估算、网格统计和遮罩组合计数。
+- `motion-curves.test.mjs` 覆盖 Bézier、线性、两种阶跃及连续段的边界采样。
 - `linux-files.test.mjs`、`project-access.test.mjs` 和 `remote-save.test.mjs` 分别覆盖 Linux 文件读取、工程访问与云端模型保存。
 - `remote.test.mjs` 覆盖远程地址、请求限制和会话缓存。`viewerex.test.mjs` 覆盖备用音频、访问限制及保存时复用数据。
 - `i18n.test.mjs` 和 `motion.test.mjs` 分别覆盖语言目录一致性与动作数据修复。

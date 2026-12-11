@@ -1,5 +1,5 @@
 const targets = ['Model', 'Parameter', 'PartOpacity'];
-const segmentWidths = [2, 6, 2, 2];
+export const segmentWidths = [2, 6, 2, 2];
 const invalid = () => Error('motion-invalid');
 
 export function normalizeMotion(buffer) {

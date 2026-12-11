@@ -110,6 +110,18 @@
               </div>
               <div id="motion-events" class="items"></div>
             </details>
+            <details id="motion-curves" hidden>
+              <summary data-i18n="motionCurves"></summary>
+              <div class="motion-curve-controls">
+                <input id="motion-curve-filter" type="search" data-i18n-aria-label="motionCurveFilter"
+                  data-i18n-placeholder="motionCurveFilter">
+                <select id="motion-curve-select" data-i18n-aria-label="motionCurveSelect"></select>
+              </div>
+              <p id="motion-curve-status" class="control-note" role="status" hidden></p>
+              <canvas id="motion-curve-graph" aria-hidden="true" hidden></canvas>
+              <output id="motion-curve-sample" hidden></output>
+              <p class="control-note" data-i18n="motionCurveHelp"></p>
+            </details>
           </div>
           <div class="tabs asset-tabs" role="group" data-i18n-aria-label="playbackAssets">
             <button id="motion-tab" type="button" aria-controls="motions" aria-pressed="true" data-i18n="motions"></button>

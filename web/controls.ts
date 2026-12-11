@@ -1,6 +1,7 @@
 import { PlayerModel } from './renderer';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
+import { createMotionCurves } from './motion-curves/view';
 import { localize, msg, t, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
@@ -49,6 +50,7 @@ export function createControls({
   let visible: VisibleField[] = [];
   const expandedPartDetails = new WeakMap<PlayerModel, Set<number>>();
   const parameterTrace = createParameterTrace();
+  const motionCurves = createMotionCurves(seekTo);
   let lastRefresh = -Infinity;
   const workspace = stage.closest<HTMLElement>('.workspace')!;
   let audioContext: AudioContext | null = null;
@@ -238,6 +240,7 @@ export function createControls({
       pauseButton.textContent = t(action);
     }
     button('pause').setAttribute('aria-pressed', String(paused));
+    motionCurves.update(track ?? null);
   }
 
   function showTrack() {
@@ -673,6 +676,7 @@ export function createControls({
     }
     if (tab === 'model') showFields();
     if (tab === 'view') updateView();
+    if (tab === 'play') motionCurves.update(model?.track ?? null);
     if (tab === 'interaction' || tab === 'inspect') inspectAudio();
   }
   function audioStatus(available: boolean, reason?: MessageKey) {

@@ -1,4 +1,11 @@
 import { clamp, name, type Id } from './values';
+import type { MotionCurve } from '../../motion-curves/types';
+
+function interpolate(values: number[], frame: number) {
+  const first = Math.min(values.length - 1, Math.floor(frame));
+  const next = Math.min(values.length - 1, first + 1);
+  return values[first] + (values[next] - values[first]) * (frame % 1);
+}
 
 export function legacyMotion(bytes: ArrayBuffer, settings: { fadeIn?: number; fadeOut?: number }) {
   const entries = new Map<string, string>();
@@ -22,15 +29,25 @@ export function legacyMotion(bytes: ArrayBuffer, settings: { fadeIn?: number; fa
   const fadeIn = settings.fadeIn ?? Math.max(0, Number(entries.get('$fadein')) || 0) / 1000;
   const fadeOut = settings.fadeOut ?? Math.max(0, Number(entries.get('$fadeout')) || 0) / 1000;
   const easing = (fraction: number) => (1 - Math.cos(Math.PI * clamp(fraction, 0, 1))) / 2;
-  return { duration, fps, targets: curves.map(curve => curve.id.getString()),
+  const targets = curves.map(curve => curve.id.getString());
+  const curveSources = (): MotionCurve[] => curves.map(({ id, values }) => {
+    const key = id.getString();
+    const part = key.startsWith('VISIBLE:');
+    return {
+      id: part ? key.slice('VISIBLE:'.length) : key, target: part ? 'PartOpacity' : 'Parameter',
+      open: () => ({
+        keyCount: values.length, keyTime: index => index / fps, keyValue: index => values[index],
+        sample: time => interpolate(values, time * fps)
+      })
+    };
+  });
+  return { duration, fps, targets, curveSources,
     apply(model: { setParameterValueById(id: Id, value: number, weight: number): void },
     time: number, looping: boolean) {
     const fade = (fadeIn ? easing(time / fadeIn) : 1) * (fadeOut && !looping ? easing((duration - time) / fadeOut) : 1);
     const frame = time * fps;
     for (const { id, values } of curves) {
-      const first = Math.min(values.length - 1, Math.floor(frame));
-      const next = Math.min(values.length - 1, first + 1);
-      model.setParameterValueById(id, values[first] + (values[next] - values[first]) * (frame % 1), fade);
+      model.setParameterValueById(id, interpolate(values, frame), fade);
     }
   } };
 }

@@ -12,6 +12,8 @@ import { traceWindow, type ParameterSample } from './parameter-trace';
 import { createLegacyModel } from './formats/cubism2/runtime';
 import { legacyMotion, legacyExpression } from './formats/cubism2/animation';
 import { normalizeMotion } from './formats/motion3/normalize.mjs';
+import { motion3Curves } from './formats/motion3/curve-source';
+import type { MotionCurve } from './motion-curves/types';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -114,6 +116,7 @@ export class PlayerModel extends CubismUserModel {
   loop = false;
   track: { motion?: CubismMotion; entry?: CubismMotionQueueEntry; legacy?: ReturnType<typeof legacyMotion>;
     duration: number; time: number; idle: boolean;
+    curves: () => MotionCurve[];
     fps: number; events: { time: number; value: string }[]; interval?: [number, number] } | null = null;
   speed = 1;
   rotation = 0;
@@ -257,7 +260,8 @@ export class PlayerModel extends CubismUserModel {
     if (this.legacy) {
       const legacy = legacyMotion(buffer, entry);
       this.stopMotion();
-      this.track = { legacy, time: 0, duration: legacy.duration, idle, fps: legacy.fps, events: [] };
+      this.track = { legacy, time: 0, duration: legacy.duration, idle, fps: legacy.fps, events: [],
+        curves: legacy.curveSources };
       return;
     }
     const { definition, bytes } = normalizeMotion(buffer);
@@ -285,7 +289,7 @@ export class PlayerModel extends CubismUserModel {
         typeof event.Value === 'string')
       .map(event => ({ time: event.Time, value: event.Value.slice(0, 160) }))
       .sort((left, right) => left.time - right.time) : [];
-    this.track = { motion, entry: cursor, time: 0, duration, idle, fps, events };
+    this.track = { motion, entry: cursor, time: 0, duration, idle, fps, events, curves: () => motion3Curves(definition) };
     this.configureFade();
   }
 

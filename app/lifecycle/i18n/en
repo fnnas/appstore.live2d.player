@@ -1,0 +1,8 @@
+socket-occupied	The Live2D Player socket path is already in use.
+runtime-unavailable	Live2D Player could not start its runtime. Install or update Node.js 22, 24, or 26 in the system’s app center, then try again. See player.log for details.
+gateway-unavailable	Live2D Player is running, but the system gateway cannot reach it.
+missing-api-token	The system did not provide the file access token.
+startup-exited	Live2D Player exited during startup. See player.log for details.
+startup-timeout	Live2D Player did not become ready in time. See player.log for details.
+stop-failed	Live2D Player could not stop.
+invalid-command	Unsupported operation. Use start, stop, or status.

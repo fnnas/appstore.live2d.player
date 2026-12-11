@@ -9,9 +9,45 @@ socket="$target/app.sock"
 pidfile="$state/player.pid"
 log="$state/player.log"
 
+lifecycle_message() {
+    local key="$1" language candidate catalog entry value
+    language=${TRIM_SYS_LANGUAGE:-en}
+    language=${language,,}
+    language=${language//_/-}
+    language=${language%%.*}
+    language=${language%%@*}
+    case "$language" in
+        zh-hant|zh-hant-*) language=zh-TW ;;
+        zh-hans|zh-hans-*) language=zh-CN ;;
+        zh-tw|zh-tw-*|zh-hk|zh-hk-*|zh-mo|zh-mo-*) language=zh-TW ;;
+        zh|zh-*) language=zh-CN ;;
+        de|de-*) language=de-DE ;;
+        es|es-*) language=es-ES ;;
+        fr|fr-*) language=fr-FR ;;
+        it|it-*) language=it-IT ;;
+        ja|ja-*) language=ja-JP ;;
+        ko|ko-*) language=ko-KR ;;
+        ru|ru-*) language=ru-RU ;;
+        *) language=en ;;
+    esac
+    for candidate in "$language" en; do
+        catalog="$target/lifecycle/i18n/$candidate"
+        [[ -r "$catalog" ]] || continue
+        while IFS=$'\t' read -r entry value; do
+            if [[ "$entry" == "$key" ]]; then
+                printf '%s\n' "$value"
+                return
+            fi
+        done <"$catalog"
+    done
+    printf '%s\n' "Live2D Player could not complete this operation."
+}
+
 fail() {
-    printf '%s\n' "$1" >&2
-    if [[ -n "${TRIM_TEMP_LOGFILE:-}" ]]; then printf '%s\n' "$1" >"$TRIM_TEMP_LOGFILE"; fi
+    local message
+    message=$(lifecycle_message "$1")
+    printf '%s\n' "$message" >&2
+    if [[ -n "${TRIM_TEMP_LOGFILE:-}" ]]; then printf '%s\n' "$message" >"$TRIM_TEMP_LOGFILE"; fi
     return 1
 }
 
@@ -38,7 +74,7 @@ health() {
 
 remove_socket() {
     if [[ -L "$socket" || ( -e "$socket" && ! -S "$socket" ) ]]; then
-        fail "Live2D Player socket path is occupied."
+        fail socket-occupied
         return
     fi
     if [[ -S "$socket" ]]; then rm -f -- "$socket"; fi
@@ -69,23 +105,21 @@ probe_runtime() {
 }
 
 select_runtime() {
-    local major candidate probe_failure bun_failure
+    local major candidate probe_failure
     if probe_runtime "$bun" bun; then return 0; fi
-    bun_failure="Bun startup probe failed. $probe_failure"
-    printf '%s\n' "$bun_failure" >>"$log"
+    printf 'Bun startup probe failed. %s\n' "$probe_failure" >>"$log"
     for major in 22 24 26; do
         candidate="/var/apps/nodejs_v${major}/target/bin/node"
         if [[ ! -e "$candidate" ]]; then candidate="/vol1/@appcenter/nodejs_v${major}/bin/node"; fi
         if probe_runtime "$candidate" "$major"; then return 0; fi
         printf 'Node.js %s cannot start. %s\n' "$major" "$probe_failure" >>"$log"
     done
-    fail "$bun_failure
-Install or update Node.js 22, 24, or 26 in App Center, then start Live2D Player again. See player.log."
+    fail runtime-unavailable
 }
 
 start() {
-    if running; then health || fail "Live2D Player is running but its gateway is unavailable."; return; fi
-    [[ -n "${TRIM_API_TOKEN:-}" ]] || fail "The system file API token is missing."
+    if running; then health || fail gateway-unavailable; return; fi
+    [[ -n "${TRIM_API_TOKEN:-}" ]] || fail missing-api-token
     local runtime
     : >"$log"
     select_runtime
@@ -93,7 +127,7 @@ start() {
     LIVE2D_SOCKET="$socket" nohup "$runtime" "$target/server.mjs" </dev/null >>"$log" 2>&1 9>&- &
     pid=$!
     local start_time
-    start_time=$(process_start "$pid") || fail "Live2D Player exited during startup. See player.log."
+    start_time=$(process_start "$pid") || fail startup-exited
     printf '%s %s %s\n' "$pid" "$start_time" "$(cat /proc/sys/kernel/random/boot_id)" >"$pidfile"
     for _ in {1..20}; do
         running || break
@@ -101,7 +135,7 @@ start() {
         sleep 1
     done
     stop || true
-    fail "Live2D Player did not become ready. See player.log."
+    fail startup-timeout
 }
 
 stop() {
@@ -114,7 +148,7 @@ stop() {
         if running; then
             kill -KILL "$pid" 2>/dev/null || true
             sleep 1
-            if running; then fail "Live2D Player did not stop."; return; fi
+            if running; then fail stop-failed; return; fi
         fi
     fi
     rm -f -- "$pidfile"
@@ -129,5 +163,5 @@ case "${1:-}" in
         "$1"
         ;;
     status) running && health || exit 3 ;;
-    *) fail "Usage: $0 {start|stop|status}" ;;
+    *) fail invalid-command ;;
 esac

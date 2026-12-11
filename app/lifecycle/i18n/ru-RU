@@ -1,0 +1,8 @@
+socket-occupied	Путь к сокету Live2D Player уже используется.
+runtime-unavailable	Не удалось запустить среду выполнения Live2D Player. Установите или обновите Node.js 22, 24 или 26 в центре приложений системы и повторите попытку. Подробности в player.log.
+gateway-unavailable	Live2D Player запущен, но системный шлюз не может с ним связаться.
+missing-api-token	Система не предоставила токен доступа к файлам.
+startup-exited	Live2D Player завершил работу во время запуска. Подробности в player.log.
+startup-timeout	Live2D Player не запустился за отведённое время. Подробности в player.log.
+stop-failed	Не удалось остановить Live2D Player.
+invalid-command	Операция не поддерживается. Используйте start, stop или status.

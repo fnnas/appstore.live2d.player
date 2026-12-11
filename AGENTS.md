@@ -38,13 +38,14 @@ Preserve fnOS user and directory authorization checks and the destination checks
 - Update all ten `web/locales/*.json` catalogs together. Use `data-i18n` bindings for markup and `msg()` with `localize()` for dynamic UI. App Center descriptions live in `package/i18n/`. Packaging copies `en` to `en-US` for the international App Center.
 - Use calling codes as internal catalog keys in `web/messages.ts`. Keep standard language tags in the SDK, HTML `lang`, and authorization callbacks.
 - Read the host language through `getPlatformConfig()` and apply web-host `os/language` events in place, preserving scene and control state. Standalone players follow the browser locale. Authorization callbacks inherit the player's locale. English is the fallback. See the [international developer documentation](https://developer.fygonas.com/api/platform-config).
+- Localize lifecycle errors written to `TRIM_TEMP_LOGFILE` using `TRIM_SYS_LANGUAGE` and the catalogs under `app/lifecycle/i18n/`. Raw runtime diagnostics belong in `player.log`.
 - After building, run `npm run test:browser` to verify standalone language detection, simulated host switching with scene state intact, and localized authorization. Record whether the change was tested on a NAS.
 
 ## Testing
 
 Split automated tests by feature or format. Use `test/<feature>.test.mjs` for backend regressions and `test/<feature>-browser.mjs` for dedicated browser flows. Keep `test/browser.mjs` for cross-feature smoke coverage and register new routine suites in `package.json`.
 
-Record online reproduction cases in `test/README.md` with the model URL, the steps to reproduce, and the expected behavior. Keep routine tests reproducible with local fixtures. Run the backend suite on Linux or WSL when changing filesystem access. Use the browser suite for playback, scene controls, and PNG export changes.
+Record online reproduction cases in `test/README.md` with the model URL, the steps to reproduce, and the expected behavior. Keep routine tests reproducible with local fixtures. Run the backend suite on Linux for changes to filesystem access or lifecycle scripts. On Windows, run it through WSL with `wsl.exe --cd /mnt/d/git/fnnas/appstore.live2d.player -- npm test` when Node.js and npm are installed in the distribution. Use the browser suite for playback, scene controls, and PNG export changes.
 
 Keep `.cache/` out of Git. Build regression fixtures from synthetic data or extract only the smallest fragment that reproduces the behavior. Commit only that fixture, with its source and purpose documented if it was extracted. Never copy complete models or their original assets into the repository. Use build-provided SDK samples or an explicitly configured external fixture for full rendering tests.
 

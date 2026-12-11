@@ -6,7 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test test/i18n.test.mjs test/linux-files.test.mjs test/model-companion.test.mjs test/model-manifest.test.mjs test/motion.test.mjs test/project-access.test.mjs test/remote-save.test.mjs test/remote.test.mjs test/server.test.mjs test/viewerex.test.mjs",
+    "test": "node --test test/i18n.test.mjs test/lifecycle.test.mjs test/linux-files.test.mjs test/model-companion.test.mjs test/model-manifest.test.mjs test/motion.test.mjs test/project-access.test.mjs test/remote-save.test.mjs test/remote.test.mjs test/server.test.mjs test/viewerex.test.mjs",
     "test:browser": "node test/browser.mjs && node test/i18n-browser.mjs && node test/model-controls-browser.mjs && node test/scene-browser.mjs && node test/motion-browser.mjs && node test/asset-cache-browser.mjs && node test/cubism2-browser.mjs && node test/motion-audio-browser.mjs",
     "screenshots": "node scripts/capture-screenshots.mjs"
   },

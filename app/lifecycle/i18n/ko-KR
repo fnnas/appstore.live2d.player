@@ -1,0 +1,8 @@
+socket-occupied	Live2D Player 소케트 經路가 이미 使用 中입니다.
+runtime-unavailable	Live2D Player의 實行 環境을 始動할수 없습니다. 體系의 應用 中心에서 Node.js 22, 24 또는 26을 設置하거나 更新한 다음 다시 試圖하십시오. 자세한 內容은 player.log를 보십시오.
+gateway-unavailable	Live2D Player는 動作 中이지만 體系의 게이트웨이로 接續할수 없습니다.
+missing-api-token	體系에서 화일 接近 토큰을 받지 못했습니다.
+startup-exited	Live2D Player가 始動 도중에 終了되였습니다. 자세한 內容은 player.log를 보십시오.
+startup-timeout	Live2D Player가 定해진 時間 안에 始動되지 않았습니다. 자세한 內容은 player.log를 보십시오.
+stop-failed	Live2D Player를 停止할수 없습니다.
+invalid-command	支援하지 않는 操作입니다. start, stop 또는 status를 쓰십시오.

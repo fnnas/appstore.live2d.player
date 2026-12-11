@@ -95,7 +95,7 @@ if (priorStage) {
   await rm(output, { recursive: true });
 }
 await mkdir(output, { recursive: true });
-for (const directory of ['public', 'ui', 'licenses']) {
+for (const directory of ['public', 'ui', 'licenses', 'lifecycle']) {
   await cp(path.join('app', directory), path.join(output, directory), { recursive: true });
 }
 const publicDir = path.join(output, 'public');

@@ -182,13 +182,14 @@ function selectActor(actor: Actor | null) {
     actor.inspection.refresh();
     showDiagnostics(actor);
     const hitboxStatus = ui('inspect-hitboxes');
-    localize(hitboxStatus, '');
+    hitboxStatus.replaceChildren();
     const validIds = actor.model.validHitboxIds;
     const areas = actor.model.spec.hitAreas as { id: string; name: string }[];
-    if (!areas.length) localize(hitboxStatus, msg('hitboxNoAreas'));
-    for (const area of areas) {
+    const labels = areas.length ? areas.map(({ name, id }) =>
+      () => `${name || id} · ${id} · ${t(validIds.has(id) ? 'resourceReady' : 'hitboxNoDrawables')}`) : [msg('hitboxNoAreas')];
+    for (const label of labels) {
       const row = document.createElement('p');
-      localize(row, () => `${area.name || area.id} · ${area.id} · ${t(validIds.has(area.id) ? 'resourceReady' : 'hitboxNoDrawables')}`);
+      localize(row, label);
       hitboxStatus.append(row);
     }
     drawControls(actor);
@@ -1323,10 +1324,22 @@ for (const id of ['alternate-grant', 'pick-access']) ui(id).onclick = () => {
 };
 ui('dismiss-import').onclick = () => importNotice();
 ui('grant').onclick = () => void grant(null);
+const urlField = ui<HTMLInputElement>('model-url');
+const urlError = ui('url-error');
+function clearUrlError() {
+  urlError.hidden = true;
+  urlField.removeAttribute('aria-invalid');
+}
+urlField.addEventListener('input', clearUrlError);
 ui<HTMLFormElement>('url-form').onsubmit = event => {
   event.preventDefault();
-  const url = ui<HTMLInputElement>('model-url').value.trim();
-  if (!url) return;
+  const url = urlField.value.trim();
+  if (!urlField.validity.valid || !/^https?:\/\//i.test(url)) {
+    urlError.hidden = false;
+    urlField.setAttribute('aria-invalid', 'true');
+    urlField.focus();
+    return;
+  }
   const allowPrivate = !ui('private-option').hidden && ui<HTMLInputElement>('allow-private').checked;
   browser.close();
   void openModel({ url, allowPrivate }, false, importMode);
@@ -1345,7 +1358,10 @@ for (const [tab, other, content, alternate] of [
   ui(content).hidden = false;
   ui(alternate).hidden = true;
 };
-browser.addEventListener('close', () => loadFolder?.abort());
+browser.addEventListener('close', () => {
+  clearUrlError();
+  loadFolder?.abort();
+});
 
 useBrowserLocale();
 followPlatform();

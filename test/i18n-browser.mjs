@@ -31,6 +31,15 @@ await withBrowserFixture(async ({ browser, base, auth, folder, modelUrl, savedMo
     assert.equal(await localized.locator('html').getAttribute('lang'), 'zh-TW');
     await localized.getByRole('button', { name: '輸入網址', exact: true }).click();
     await localized.getByRole('switch', { name: '允許存取此內部網站' }).waitFor();
+    const urlField = localized.locator('#model-url');
+    const urlError = localized.locator('#url-error');
+    await urlField.fill('not a URL');
+    await localized.locator('#submit-url').click();
+    await urlError.getByText('請輸入 HTTP 或 HTTPS 模型網址。網址不能包含帳號與密碼。', { exact: true }).waitFor();
+    assert.equal(await urlField.getAttribute('aria-invalid'), 'true');
+    await urlField.fill('https://models.test/Mao/Mao.model3.json');
+    await urlError.waitFor({ state: 'hidden' });
+    assert.equal(await urlField.getAttribute('aria-invalid'), null);
 
     const callback = new URL(`${base}/callback.html`);
     callback.search = new URLSearchParams({ lang: 'ja-JP', appName: 'appstore.live2d.player',
@@ -81,6 +90,8 @@ await withBrowserFixture(async ({ browser, base, auth, folder, modelUrl, savedMo
     assert.equal(await hosted.locator('#controls').textContent(), 'Controls');
     await hosted.locator('#controls').click();
     await hosted.locator('#inspect-tab').click();
+    const hitboxes = hosted.locator('#inspect-hitboxes p');
+    assert.deepEqual(await hitboxes.allTextContents(), ['Head · HitAreaHead · Available', 'Body · HitAreaBody · Available']);
     assert.equal(await hosted.locator('#inspect-tab').evaluate(button => getComputedStyle(button).whiteSpace), 'nowrap');
     assert.equal(await hosted.locator('[data-asset-status="0"]').textContent(), 'Loaded');
     await hosted.locator('#load-metrics').filter({ hasText: /First frame drawn \d+ ms/ }).waitFor();
@@ -94,6 +105,7 @@ await withBrowserFixture(async ({ browser, base, auth, folder, modelUrl, savedMo
     assert.equal(await hosted.locator('html').getAttribute('lang'), 'ko-KR');
     await localized.evaluate(() => window.emitLanguage('fr-FR'));
     await hosted.getByRole('button', { name: 'Ajouter un modèle', exact: true }).waitFor();
+    assert.deepEqual(await hitboxes.allTextContents(), ['Head · HitAreaHead · Disponible', 'Body · HitAreaBody · Disponible']);
     assert.ok(await hosted.locator('#controls').evaluate(button =>
       button.getBoundingClientRect().right <= document.documentElement.clientWidth));
     await localized.evaluate(() => window.emitLanguage('zh-Hant-HK'));

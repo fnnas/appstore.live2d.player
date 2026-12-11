@@ -1,0 +1,8 @@
+socket-occupied	Live2D Player のソケットの場所は既に使はれてをり候。
+runtime-unavailable	Live2D Player の實行環境を起動できず候。システムのアプリセンターにて Node.js 22、24 又は 26 を導入若しくは更新し、再びお試しくだされたく候。詳しくは player.log を御覽くだされ。
+gateway-unavailable	Live2D Player は動作中なれども、システムのゲートウェイを通じて接續できず候。
+missing-api-token	システムよりファイル讀取り用のトークンを受け取れず候。
+startup-exited	Live2D Player が起動の途中にて終了し候。詳しくは player.log を御覽くだされ。
+startup-timeout	Live2D Player の起動が所定の時間内に濟まず候。詳しくは player.log を御覽くだされ。
+stop-failed	Live2D Player を停止できず候。
+invalid-command	此の操作は扱へず候。start、stop 又は status をお使ひくだされ。

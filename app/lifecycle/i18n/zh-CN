@@ -1,0 +1,8 @@
+socket-occupied	Live2D Player 的套接字路径已被占用。
+runtime-unavailable	Live2D Player 的运行环境无法启动。请在系统应用中心安装或更新 Node.js 22、24 或 26，然后重试。详情见 player.log。
+gateway-unavailable	Live2D Player 正在运行，但系统网关无法连接到它。
+missing-api-token	系统未提供文件访问令牌。
+startup-exited	Live2D Player 在启动过程中退出。详情见 player.log。
+startup-timeout	Live2D Player 未能在规定时间内启动。详情见 player.log。
+stop-failed	Live2D Player 未能停止。
+invalid-command	不支持此操作。请使用 start、stop 或 status。

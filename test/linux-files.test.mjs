@@ -25,7 +25,8 @@ test('Linux file reads work through search-only parents and reject symlinks', { 
     const old = await files.saveModel(folder, 'legacy', write => write(null,
       Buffer.from('{"model":"demo.moc","textures":["texture.png"]}')), true);
     assert.equal(old, `${folder}/legacy/legacy.model.json`);
-    assert.deepEqual(await files.list(`${folder}/legacy`), [
+    const entries = await files.list(`${folder}/legacy`);
+    assert.deepEqual(entries.sort((left, right) => left.name.localeCompare(right.name)), [
       { name: 'assets', directory: true }, { name: 'legacy.model.json', directory: false }
     ]);
     assert.equal(parseModel(await files.read(old, 64), old).model.legacy, true);

@@ -6,7 +6,7 @@ const locales = ['de-DE', 'en', 'es-ES', 'fr-FR', 'it-IT', 'ja-JP', 'ko-KR', 'ru
 const read = file => readFile(new URL(`../${file}`, import.meta.url), 'utf8');
 const list = directory => readdir(new URL(`../${directory}/`, import.meta.url));
 const placeholders = (text, pattern = /\{\w+\}/g) => [...(text.match(pattern) ?? [])].sort();
-const platformBrand = /飞牛|飛牛|\bfnOS\b|\bFygo(?:NAS)?\b/i;
+const platformBrand = /飞牛|飛牛|\bfn[ ._-]?(?:nas|os)\b|\bfygo(?:[ ._-]?(?:nas|os))?\b|\bfly[ ._-]?cow\b/i;
 
 test('all UI catalogs cover the same keys and interpolation values', async () => {
   assert.deepEqual((await list('web/locales')).sort(), locales.map(locale => `${locale}.json`));
@@ -23,6 +23,7 @@ test('all UI catalogs cover the same keys and interpolation values', async () =>
   }
   for (const page of ['index', 'callback']) {
     const markup = await read(`app/public/${page}.html`);
+    assert.doesNotMatch(markup, platformBrand, page);
     for (const [, key] of markup.matchAll(/\bdata-i18n(?:-[\w-]+)?="([^"]+)"/g)) {
       assert.ok(Object.hasOwn(english, key), `${page}: ${key}`);
     }
@@ -31,10 +32,32 @@ test('all UI catalogs cover the same keys and interpolation values', async () =>
 
 test('App Center descriptions match the manifest key in all ten locales', async () => {
   assert.deepEqual((await list('package/i18n')).sort(), locales);
-  assert.match(await read('package/manifest'), /^desc=\$\{manifest\.desc\}$/m);
+  const manifest = await read('package/manifest');
+  assert.doesNotMatch(/^display_name=(.*)$/m.exec(manifest)?.[1] ?? '', platformBrand);
+  const shortcuts = JSON.parse(await read('app/ui/config'))['.url'];
+  for (const shortcut of Object.values(shortcuts)) assert.doesNotMatch(shortcut.title, platformBrand);
+  assert.match(manifest, /^desc=\$\{manifest\.desc\}$/m);
   for (const locale of locales) {
     const metadata = await read(`package/i18n/${locale}`);
     assert.match(metadata, /^\[manifest\]\ndesc="[^"\r\n]+"\n$/, locale);
     assert.doesNotMatch(metadata, platformBrand, locale);
+  }
+});
+
+test('lifecycle errors have platform-neutral text in all ten locales', async () => {
+  assert.deepEqual((await list('app/lifecycle/i18n')).sort(), locales);
+  const script = await read('package/cmd/main');
+  const keys = [...new Set(Array.from(script.matchAll(/\bfail ([a-z-]+)\b/g), ([, key]) => key))].sort();
+  assert.ok(keys.length > 0);
+  for (const locale of locales) {
+    const entries = (await read(`app/lifecycle/i18n/${locale}`)).trimEnd().split('\n');
+    const names = [];
+    for (const entry of entries) {
+      const field = /^([a-z-]+)\t([^\t\r\n]+)$/.exec(entry);
+      assert.ok(field && field[2].trim(), `${locale}: ${entry}`);
+      names.push(field[1]);
+      assert.doesNotMatch(field[2], platformBrand, `${locale}/${field[1]}`);
+    }
+    assert.deepEqual(names.sort(), keys, locale);
   }
 });

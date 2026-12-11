@@ -273,10 +273,11 @@
       <div id="model-list"></div>
     </section>
     <section id="url-source" class="browser-content" aria-labelledby="url-tab" hidden>
-      <form id="url-form" class="url-form">
+      <form id="url-form" class="url-form" novalidate>
         <label for="model-url" data-i18n="modelUrl"></label>
         <input id="model-url" type="url" inputmode="url" maxlength="4096" required
-          placeholder="https://example.com/model.model3.json" spellcheck="false" autocomplete="off">
+          placeholder="https://example.com/model.model3.json" spellcheck="false" autocomplete="off" aria-errormessage="url-error">
+        <p id="url-error" class="control-note" role="alert" data-i18n="error.invalid-url" hidden></p>
         <label id="private-option" class="private-option" hidden>
           <input id="allow-private" type="checkbox" role="switch">
           <span data-i18n="allowPrivate"></span>

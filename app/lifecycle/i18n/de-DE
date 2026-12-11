@@ -1,0 +1,8 @@
+socket-occupied	Der Socket-Pfad von Live2D Player ist bereits belegt.
+runtime-unavailable	Die Laufzeitumgebung von Live2D Player konnte nicht gestartet werden. Installieren oder aktualisieren Sie Node.js 22, 24 oder 26 im App-Center des Systems und versuchen Sie es erneut. Details stehen in player.log.
+gateway-unavailable	Live2D Player läuft, ist über das Gateway des Systems jedoch nicht erreichbar.
+missing-api-token	Das System hat kein Token für den Dateizugriff bereitgestellt.
+startup-exited	Live2D Player wurde während des Starts beendet. Details stehen in player.log.
+startup-timeout	Live2D Player war nicht rechtzeitig bereit. Details stehen in player.log.
+stop-failed	Live2D Player konnte nicht beendet werden.
+invalid-command	Dieser Vorgang wird nicht unterstützt. Verwenden Sie start, stop oder status.

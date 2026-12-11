@@ -17,6 +17,7 @@
 | `cubism2-browser.mjs` | 混合 Cubism 版本、旧版部件与 UV、远程保存。通过 `LIVE2D_CUBISM2_TEST_ROOT` 指定本地 Aite 模型目录 |
 | `motion-audio-browser.mjs` | 台词与音频开关、全部或部分音频缺失、加载诊断和播放同步 |
 | `model-check-browser.mjs` | 模型资源访问检查、深入检查、取消和诊断报告复制 |
+| `tap-diagnostics-browser.mjs` | 判定区域命中、动作及音频结果、拖动处理和角色各自的点按记录 |
 
 单独运行某组时可直接执行对应文件，例如 `node test/motion-browser.mjs`。
 
@@ -27,6 +28,7 @@
 - `server.test.mjs` 覆盖逐用户授权、预览会话与资源读取。
 - `model-manifest.test.mjs` 和 `model-companion.test.mjs` 分别覆盖清单解析与几何文件配套清单匹配。
 - `model-check.test.mjs` 覆盖模型检查的权限、远程头信息检查和资源重新可读的情况。
+- `tap-diagnostics.test.mjs` 覆盖本地动作组与语音文件不可用时保留原因。
 - `linux-files.test.mjs`、`project-access.test.mjs` 和 `remote-save.test.mjs` 分别覆盖 Linux 文件读取、工程访问与云端模型保存。
 - `remote.test.mjs` 覆盖远程地址、请求限制和会话缓存。`viewerex.test.mjs` 覆盖备用音频、访问限制及保存时复用数据。
 - `i18n.test.mjs` 和 `motion.test.mjs` 分别覆盖语言目录一致性与动作数据修复。

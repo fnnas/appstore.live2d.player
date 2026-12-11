@@ -148,6 +148,13 @@
           </div>
         </section>
         <section id="interaction-pane" class="control-pane" aria-labelledby="interaction-tab" hidden>
+          <details id="tap-diagnostics" class="control-section">
+            <summary data-i18n="tapDiagnostics"></summary>
+            <div role="status">
+              <p id="tap-summary" class="control-note"></p>
+              <dl id="tap-details" class="diagnostic-fields" hidden></dl>
+            </div>
+          </details>
           <div class="control-section switch-list">
             <h3 data-i18n="modelBehavior"></h3>
             <label><span data-i18n="idleMotion"></span><input id="auto-idle" type="checkbox" role="switch" checked></label>

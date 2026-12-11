@@ -4,6 +4,7 @@ import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { summarizeAudio } from './audio-inspection';
 import { createModelCheck } from './model-check/view';
+import { createTapDiagnostics, type TapProgress } from './tap-diagnostics';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './formats/cubism2/runtime';
@@ -70,6 +71,7 @@ let graphicsLost = false;
 let pointerMode: 'pan' | 'part' = 'pan';
 const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; paused: boolean; speed: number }>();
 const comparing = () => compareSaved.size === 2;
+const tapDiagnostics = createTapDiagnostics<Actor>();
 const modelCheck = createModelCheck<Actor>(actor => {
   const { model, session, inspection } = actor;
   return {
@@ -95,6 +97,7 @@ const panelControls = createControls({
   clearMotionSelection: () => {
     if (!selected) return;
     selected.motionRequest++;
+    tapDiagnostics.interrupt(selected);
     selected.motion = undefined;
     highlight('motions');
   },
@@ -192,6 +195,7 @@ function selectActor(actor: Actor | null) {
   selected = actor;
   renderer = actor?.model ?? null;
   modelCheck.select(actor);
+  tapDiagnostics.select(actor);
   ui<HTMLInputElement>('motion-file').accept = renderer?.spec.legacy ? '.mtn' : '.motion3.json';
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);
@@ -834,37 +838,54 @@ function highlight(scope: string, selected?: HTMLElement) {
   ui(scope).querySelectorAll('button').forEach(element =>
     element.setAttribute('aria-pressed', String(element === selected)));
 }
-async function playMotion(entry: any, actor = selected, idle = false) {
+async function playMotion(entry: any, actor = selected, idle = false, trace?: TapProgress) {
   if (!actor) return;
   if (idle && timelineOwner === actor.model) return;
   const { model, session, lease: { signal } } = actor;
+  if (!trace) tapDiagnostics.interrupt(actor);
   const stamp = ++actor.motionRequest;
+  const current = () => stamp === actor.motionRequest && !signal.aborted;
   panelControls.activateAudio(model);
   try {
     const data = await buffer(session, entry.asset, signal, actor.inspection);
-    if (stamp !== actor.motionRequest || signal.aborted || (idle && !panelControls.idle(model))) return;
+    if (!current() || (idle && !panelControls.idle(model))) return;
     model.motion(data, entry, idle);
     if (!idle && timelineOwner === model) clearStageProject();
     actor.motion = idle ? undefined : entry;
     panelControls.started(entry.name, model, entry.text);
     if (!idle) panelControls.setPause(false, model);
     if (selected === actor) highlightEntry('motions', actor.motion);
+    trace?.('motion', msg('tapMotionStarted'));
   } catch (error) {
     if (error instanceof Error && error.message === 'motion-invalid') actor.inspection.update(entry.asset, undefined, 'motion-invalid');
-    if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error));
+    if (current()) {
+      trace?.('motion', explain(error));
+      toast(explain(error));
+    }
     return;
   }
-  if (entry.sound == null) return;
+  if (entry.sound == null) {
+    const error = entry.soundError || (entry.invalidSound ? 'invalid-reference' : undefined);
+    trace?.('audio', error ? explain(new RequestError(error)) : msg('tapAudioNone'));
+    return;
+  }
+  trace?.('audio', msg('resourceLoading'), true);
   try {
     const sound = await loadAsset(session, entry.sound, signal, actor.inspection, response => response.blob());
-    if (stamp === actor.motionRequest && !signal.aborted) {
+    if (current()) {
       panelControls.setAudio(sound, model, entry.motionSync, () => {
         actor.inspection.update(entry.sound, undefined, 'audio-decode-failed');
         refreshAudioStatus(actor);
-      });
+        if (current()) trace?.('audio', msg('audioDecodeFailed'));
+      }, trace ? status => {
+        if (current()) trace('audio', msg(status));
+      } : undefined);
     }
   } catch (error) {
-    if (stamp === actor.motionRequest && !signal.aborted) toast(explain(error));
+    if (current()) {
+      trace?.('audio', explain(error));
+      toast(explain(error));
+    }
   } finally {
     refreshAudioStatus(actor);
   }
@@ -1192,14 +1213,41 @@ function endPointer(event: PointerEvent) {
   const p = point(event);
   pointerSide = undefined;
   canvas.classList.remove('dragging');
-  if (!renderer || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
-  const area = renderer.hit(p.x, p.y);
-  if (!area) return;
-  const clean = (value: string) => value.toLowerCase().replace(/[\s_-]/g, '');
-  const group = renderer.spec.motions.find((motion: any) => clean(motion.name) === `tap${clean(area.name)}`);
-  if (!group?.entries.length) return;
-  const previous = group.entries.some((entry: any) => entry.text) ? group.entries.indexOf(selected?.motion) : -1;
-  void playMotion(group.entries[(previous + 1) % group.entries.length]);
+  if (!selected || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
+  const actor = selected;
+  const { model } = actor;
+  const area = model.hit(p.x, p.y);
+  const tap = { area: area ? `${area.name || area.id} · ${area.id}` : undefined };
+  if (!model.allowTap) {
+    tapDiagnostics.begin(actor, tap, msg('tapDiagnosticDisabled'));
+    return;
+  }
+  if (!area) {
+    const reason = !model.spec.hitAreas.length ? 'hitboxNoAreas' :
+      model.hasHitboxes ? 'tapDiagnosticMiss' : 'hitboxNoDrawables';
+    tapDiagnostics.begin(actor, tap, msg(reason));
+    return;
+  }
+  const clean = (name: string) => name.toLowerCase().replace(/[\s_-]/g, '');
+  const target = clean(area.name);
+  const matches = (group: { name: string }) => {
+    const name = clean(group.name);
+    return name === `tap${target}` || name === `tap@${target}`;
+  };
+  const group = model.spec.motions.find(matches);
+  if (!group?.entries.length) {
+    const unavailable: { name: string; errors: string[] } | undefined = model.spec.unavailableMotionGroups?.find(matches);
+    const reason = unavailable?.errors.length ? () => unavailable.errors.map(code => {
+      const text = explain(new RequestError(code));
+      return typeof text === 'function' ? text() : text;
+    }).join(' · ') : msg(group || unavailable ? 'tapDiagnosticEmptyGroup' : 'tapDiagnosticNoGroup');
+    tapDiagnostics.begin(actor, { ...tap, group: group?.name ?? unavailable?.name }, reason);
+    return;
+  }
+  const previous = group.entries.some((entry: any) => entry.text) ? group.entries.indexOf(actor.motion) : -1;
+  const entry = group.entries[(previous + 1) % group.entries.length];
+  const trace = tapDiagnostics.begin(actor, { ...tap, group: group.name, motion: entry.name });
+  void playMotion(entry, actor, false, trace);
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   canvas.addEventListener(event, endPointer);
@@ -1287,6 +1335,7 @@ motionFile.onchange = async () => {
   const actor = selected, file = motionFile.files?.[0];
   motionFile.value = '';
   if (!actor || !file) return;
+  tapDiagnostics.interrupt(actor);
   const stamp = ++actor.motionRequest;
   try {
     const extension = actor.model.spec.legacy ? /\.mtn$/i : /\.motion3\.json$/i;

@@ -419,9 +419,15 @@ export function createPlayerServer({
       }
     }
     const exists = id => resources.has(id);
+    const unavailableMotionGroups = model.motions.flatMap(group =>
+      !group.entries.some(entry => exists(entry.asset)) ? [{
+        name: group.name, errors: [...new Set(group.entries.map(entry => inventory[entry.asset].error))]
+      }] : []);
+    if (unavailableMotionGroups.length) model.unavailableMotionGroups = unavailableMotionGroups;
     model.motions = model.motions.map(group => ({
       ...group, entries: group.entries.filter(entry => exists(entry.asset))
-        .map(entry => ({ ...entry, sound: exists(entry.sound) ? entry.sound : null }))
+        .map(entry => entry.sound !== null && !exists(entry.sound)
+          ? { ...entry, sound: null, soundError: inventory[entry.sound].error } : entry)
     })).filter(group => group.entries.length);
     model.expressions = model.expressions.filter(entry => exists(entry.asset));
     if (!exists(model.physics)) model.physics = null;

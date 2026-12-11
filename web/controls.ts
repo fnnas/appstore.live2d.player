@@ -13,6 +13,7 @@ type Kind = 'parameters' | 'parts';
 type Field = ReturnType<PlayerModel['getFields']>[number];
 type VisibleField = { field: Field; range: HTMLInputElement; number: HTMLInputElement; reset: HTMLButtonElement };
 type Label = { name: string; group: string };
+export type AudioObservation = 'tapAudioReady' | 'tapAudioPlaying' | 'tapAudioMuted' | 'audioBlocked';
 
 function formatValue(value: number) { return Number(value.toFixed(4)).toString(); }
 function formatTime(seconds: number) {
@@ -53,6 +54,7 @@ export function createControls({
   let audioContext: AudioContext | null = null;
   type Sound = { audio: HTMLAudioElement; url: string; starting: boolean; blocked: boolean;
     data: Blob; mapping?: string; motionSync: 'idle' | 'loading' | 'ready' | 'failed';
+    observe?: (status: AudioObservation) => void;
     source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
   const sounds = new Map<PlayerModel, Sound>();
   const names = new WeakMap<PlayerModel, string>();
@@ -91,11 +93,12 @@ export function createControls({
     owner.resetMotionSync();
   }
 
-  function setAudio(data: Blob, owner: PlayerModel, mapping: string | undefined, onDecodeError: () => void) {
+  function setAudio(data: Blob, owner: PlayerModel, mapping: string | undefined, onDecodeError: () => void,
+    observe?: Sound['observe']) {
     resetAudio(owner);
     const audio = new Audio();
     const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false,
-      data, mapping, motionSync: 'idle' };
+      data, mapping, observe, motionSync: 'idle' };
     sounds.set(owner, sound);
     audio.src = sound.url;
     audio.addEventListener('error', () => {
@@ -108,6 +111,17 @@ export function createControls({
       applyAudio(owner);
       syncAudio(owner, true);
     });
+    if (observe) {
+      const muted = () => audio.muted || audio.volume === 0;
+      audio.addEventListener('loadeddata', () => {
+        if (sounds.get(owner) === sound && !sound.blocked) {
+          observe(muted() ? 'tapAudioMuted' : audio.paused ? 'tapAudioReady' : 'tapAudioPlaying');
+        }
+      }, { once: true });
+      audio.addEventListener('playing', () => {
+        if (sounds.get(owner) === sound) observe(muted() ? 'tapAudioMuted' : 'tapAudioPlaying');
+      });
+    }
     applyAudio(owner);
     syncAudio(owner, true);
   }
@@ -182,6 +196,7 @@ export function createControls({
         if (error.name === 'NotAllowedError') {
           sound.blocked = true;
           toast(msg('audioBlocked'));
+          sound.observe?.('audioBlocked');
         }
       }).finally(() => { sound.starting = false; });
     }

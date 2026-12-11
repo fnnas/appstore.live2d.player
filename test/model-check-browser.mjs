@@ -3,6 +3,7 @@ import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { PlayerError } from '../app/access.mjs';
 import { withBrowserFixture } from './browser-fixture.mjs';
+import { pcmWave } from './fixtures/audio.mjs';
 
 const { name: sdk } = JSON.parse(await readFile(new URL('../scripts/cubism-sdk.json', import.meta.url)));
 const template = JSON.parse(await readFile(path.join('.cache', sdk, 'Samples', 'Resources', 'Mao', 'Mao.model3.json')));
@@ -22,22 +23,9 @@ const repaired = Buffer.from(JSON.stringify({
   Version: 3, Meta: { Duration: 1, CurveCount: 0, TotalSegmentCount: 0, TotalPointCount: 0 },
   Curves: [{ Target: 'Parameter', Id: 'FixtureMissingParameter', Segments: [0, 0, 0, 1, 1] }]
 }));
-const sampleAudio = Buffer.alloc(44 + 1600);
-sampleAudio.write('RIFF', 0);
-sampleAudio.writeUInt32LE(sampleAudio.length - 8, 4);
-sampleAudio.write('WAVEfmt ', 8);
-sampleAudio.writeUInt32LE(16, 16);
-sampleAudio.writeUInt16LE(1, 20);
-sampleAudio.writeUInt16LE(1, 22);
-sampleAudio.writeUInt32LE(8000, 24);
-sampleAudio.writeUInt32LE(16000, 28);
-sampleAudio.writeUInt16LE(2, 32);
-sampleAudio.writeUInt16LE(16, 34);
-sampleAudio.write('data', 36);
-sampleAudio.writeUInt32LE(1600, 40);
 const content = new Map([
   ['valid.motion3.json', repaired], ['invalid.motion3.json', Buffer.from('not a motion')],
-  ['valid.wav', sampleAudio], ['invalid.wav', Buffer.from('not audio')]
+  ['valid.wav', pcmWave()], ['invalid.wav', Buffer.from('not audio')]
 ]);
 const requests = [];
 let hold = false;

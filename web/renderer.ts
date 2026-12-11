@@ -485,9 +485,10 @@ export class PlayerModel extends CubismUserModel {
   }
 
   hit(x: number, y: number) {
-    if (!this.allowTap) return undefined;
+    if (!this.visible || this.opacity <= 0) return undefined;
     const { x: modelX, y: modelY } = this.modelPoint(x, y);
-    return this.spec.hitAreas.find((area: any) => this.isHit(id(area.id), modelX, modelY));
+    return this.spec.hitAreas.find((area: { id: string }) => this.isHit(id(area.id), modelX, modelY)) as
+      { id: string; name: string } | undefined;
   }
 
   containsPoint(x: number, y: number) {

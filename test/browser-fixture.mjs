@@ -13,7 +13,7 @@ const motionRoot = path.resolve('.cache', motionSdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const auth = { 'x-trim-userid': '1000', 'x-trim-isadmin': 'true' };
 
-export async function withBrowserFixture(run, { delayWanko = false } = {}) {
+export async function withBrowserFixture(run, { delayWanko = false, remoteFixture } = {}) {
   const legacyFixture = process.env.LIVE2D_CUBISM2_TEST_ROOT;
   const mapped = file => path.join(root, file.slice(folder.length + 1));
   let granted = true;
@@ -59,8 +59,12 @@ export async function withBrowserFixture(run, { delayWanko = false } = {}) {
   let releaseGeometry;
   const pendingGeometry = new Promise(resolve => { releaseGeometry = resolve; });
   let delayIdle = delayWanko;
-  const remote = async url => {
+  const remote = async (url, limit, options) => {
     const location = new URL(url);
+    if (remoteFixture) {
+      const override = await remoteFixture(location, options);
+      if (override) return { url, ...override };
+    }
     if (legacyFixture && location.hostname === 'cubism2.test') {
       const file = path.resolve(legacyFixture, `.${decodeURIComponent(location.pathname)}`);
       if (!file.startsWith(path.resolve(legacyFixture) + path.sep)) throw Error('Unexpected legacy fixture path');

@@ -215,6 +215,20 @@
           </div>
         </section>
         <section id="inspect-pane" class="control-pane" aria-labelledby="inspect-tab" hidden>
+          <div class="control-section">
+            <div class="control-row">
+              <button id="check-model" type="button" data-i18n="checkModel"></button>
+              <label><input id="check-model-deep" type="checkbox"><span data-i18n="checkModelDeep"></span></label>
+              <button id="cancel-model-check" type="button" data-i18n="cancel" hidden></button>
+            </div>
+            <div id="model-check-result" hidden>
+              <p id="model-check-status" class="control-note" role="status"></p>
+              <p id="model-check-unconfigured" class="control-note" hidden></p>
+              <ul id="model-check-issues" class="diagnostic-list"></ul>
+              <button id="copy-model-check" type="button" data-i18n="copyModelCheck" hidden></button>
+              <textarea id="model-check-copy-text" rows="5" data-i18n-aria-label="copyModelCheck" readonly hidden></textarea>
+            </div>
+          </div>
           <details class="control-section" id="load-diagnostics" open>
             <summary data-i18n="loadDiagnostics"></summary>
             <div id="load-metrics" class="diagnostic-metrics"></div>

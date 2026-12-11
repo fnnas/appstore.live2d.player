@@ -1,12 +1,15 @@
 import { localize, msg, t, type Text } from './i18n';
 import type { MessageKey } from './messages';
 
-type Asset = { id: number; name: string; type: string; required: boolean; bytes?: number; error?: string; cacheKey?: string };
+export type Asset = { id: number; name: string; reference?: string; type: string; required: boolean; bytes?: number;
+  error?: string; cacheKey?: string };
 const kinds: Record<string, MessageKey> = {
   moc: 'resourceGeometry', texture: 'resourceTexture', motion: 'motions', expression: 'expressions',
   physics: 'physics', pose: 'pose', displayInfo: 'parameterNames', audio: 'resourceAudio', motionSync: 'motionSync',
   userData: 'meshUserData'
 };
+export const resourceKind = (type: string) => kinds[type] ?? 'inspectResources';
+const contentErrors = new Set(['invalid-json', 'motion-invalid', 'texture-invalid', 'audio-decode-failed']);
 
 export function inspectResources(assets: Asset[], explain: (code: string) => Text) {
   type State = 'resourceLoading' | 'resourceLoaded' | 'resourcePending' | 'resourceReady';
@@ -31,7 +34,7 @@ export function inspectResources(assets: Asset[], explain: (code: string) => Tex
     if (!row) return;
     row.state = state;
     row.error = error;
-    localize(row.kind, msg(kinds[row.entry.type] ?? 'inspectResources'));
+    localize(row.kind, msg(resourceKind(row.entry.type)));
     localize(row.status, error || row.entry.error ? explain(error ?? row.entry.error!) :
       msg(state ?? 'resourcePending'));
     localize(row.timing, () => [
@@ -43,6 +46,11 @@ export function inspectResources(assets: Asset[], explain: (code: string) => Tex
   return {
     fragment,
     update,
+    inventory: () => assets.slice(),
+    contentError(id: number) {
+      const error = rows.get(id)?.error;
+      return error && contentErrors.has(error) ? error : undefined;
+    },
     audioAssets: () => [...rows.values()].filter(row => row.entry.type === 'audio').map(row => ({
       id: row.entry.id, state: row.state, error: row.error ?? row.entry.error
     })),

@@ -3,6 +3,7 @@ import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { summarizeAudio } from './audio-inspection';
+import { createModelCheck } from './model-check/view';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './formats/cubism2/runtime';
@@ -69,6 +70,23 @@ let graphicsLost = false;
 let pointerMode: 'pan' | 'part' = 'pan';
 const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; paused: boolean; speed: number }>();
 const comparing = () => compareSaved.size === 2;
+const modelCheck = createModelCheck<Actor>(actor => {
+  const { model, session, inspection } = actor;
+  return {
+    name: actor.label, legacy: Boolean(model.spec.legacy), assets: inspection.inventory(),
+    parameters: new Set(model.getFields('parameters').map(field => String(field.id))),
+    parts: new Set(model.getFields('parts').map(field => String(field.id))),
+    hitAreas: model.spec.hitAreas, validHitAreas: model.validHitboxIds, invalidReferences: model.spec.invalidReferences,
+    contentError: id => inspection.contentError(id),
+    probe: async (asset, signal) => {
+      const response = await fetch(`${base}/api/preview/${session}/check/${asset.id}`, { signal });
+      if (response.status === 204) return undefined;
+      const result = await response.json().catch(() => ({}));
+      return result.error ?? 'internal';
+    },
+    open: (asset, signal) => resource(session, asset.id, signal, inspection.cacheKey(asset.id))
+  };
+}, toast);
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
   isPreviewVisible: () => !projectDocumentOpen,
@@ -173,6 +191,7 @@ function selectActor(actor: Actor | null) {
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
   renderer = actor?.model ?? null;
+  modelCheck.select(actor);
   ui<HTMLInputElement>('motion-file').accept = renderer?.spec.legacy ? '.mtn' : '.motion3.json';
   enablePartPicking(renderer);
   panelControls.bind(renderer, actor?.display);

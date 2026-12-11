@@ -20,7 +20,7 @@ const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const duration = 30 * 60 * 1000;
 const maxModelBytes = 512 * 1024 * 1024;
 const manifestKey = 'manifest';
-const describe = ({ id, type, name, required }) => ({ id, type, name, required });
+const describe = ({ id, type, name, required, reference }) => ({ id, type, name, required, reference });
 const digest = data => createHash('sha256').update(data).digest('hex');
 const privateCache = 'private, no-cache';
 const staticFiles = new Map([
@@ -129,7 +129,7 @@ export function createPlayerServer({
     }
   }
 
-  function openSession(uid, file, resources, inventory, network = null) {
+  function openSession(uid, file, resources, inventory, network = null, declared = resources) {
     expireSessions();
     const own = [];
     for (const [id, entry] of sessions) {
@@ -147,7 +147,7 @@ export function createPlayerServer({
       entry.cacheKey = createHmac('sha256', cacheSecret).update(identity).digest('hex');
       byCacheKey.set(entry.cacheKey, asset);
     }
-    sessions.set(id, { uid, file, resources, byCacheKey, network, until: now() + duration, active: 0 });
+    sessions.set(id, { uid, file, resources, declared, byCacheKey, network, until: now() + duration, active: 0 });
     return id;
   }
 
@@ -159,6 +159,12 @@ export function createPlayerServer({
       throw new PlayerError('expired', 410);
     }
     return session;
+  }
+
+  async function checkLocalAsset(uid, session, asset) {
+    const check = await permission(api, uid, session.file, asset.file);
+    const allowed = await check([session.file, asset.file]);
+    if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
   }
 
   async function remoteTransfer(response, operation) {
@@ -389,7 +395,7 @@ export function createPlayerServer({
           catch (error) {
             if (error.code !== 'missing-file' || !asset.fallback || !allowed.has(asset.fallback.file)) throw error;
             const size = await files.probe(asset.fallback.file, asset.maximum);
-            Object.assign(asset, asset.fallback);
+            Object.assign(asset, asset.fallback, { reference: path.posix.relative(path.posix.dirname(file), asset.fallback.file) });
             return size;
           }
         }
@@ -423,7 +429,8 @@ export function createPlayerServer({
     if (!exists(model.displayInfo)) model.displayInfo = null;
     if (!exists(model.motionSync)) model.motionSync = null;
     if (!exists(model.userData)) model.userData = null;
-    return { id: openSession(uid, file, resources, inventory), model, warnings, assets: inventory };
+    return { id: openSession(uid, file, resources, inventory, null, new Map(assets.map(asset => [asset.id, asset]))),
+      model, warnings, assets: inventory };
   }
 
   const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
@@ -492,23 +499,27 @@ export function createPlayerServer({
       const cacheRoute = /^\/api\/asset\/([a-f0-9]{64})$/.exec(route);
       const leaseRoute = /^\/api\/preview\/([a-f0-9-]{36})$/.exec(route);
       const saveRoute = /^\/api\/preview\/([a-f0-9-]{36})\/save$/.exec(route);
-      const audioStatus = /^\/api\/preview\/([a-f0-9-]{36})\/audio\/(0|[1-9][0-9]{0,2})$/.exec(route);
-      if (req.method === 'GET' && audioStatus) {
-        const session = ownSession(audioStatus[1], uid);
-        const asset = session.resources.get(Number(audioStatus[2]));
-        if (!session.network || asset?.type !== 'audio') throw new PlayerError('not-found', 404);
-        if (session.network.privateOrigin && req.headers['x-trim-isadmin'] !== 'true') {
+      const checkRoute = /^\/api\/preview\/([a-f0-9-]{36})\/(audio|check)\/(0|[1-9][0-9]{0,2})$/.exec(route);
+      if (req.method === 'GET' && checkRoute) {
+        const session = ownSession(checkRoute[1], uid);
+        const audio = checkRoute[2] === 'audio';
+        const asset = (audio ? session.resources : session.declared).get(Number(checkRoute[3]));
+        if (!asset || audio && (!session.network || asset.type !== 'audio')) throw new PlayerError('not-found', 404);
+        if (session.network?.privateOrigin && req.headers['x-trim-isadmin'] !== 'true') {
           throw new PlayerError('remote-admin', 403);
         }
-        if (!session.network.sizes.has(asset.id)) {
-          try {
+        try {
+          if (session.network && (!audio || !session.network.sizes.has(asset.id))) {
             await useSession(session, () =>
               remoteTransfer(res, signal => readRemoteAsset(session.network, asset, signal, true)));
-          } catch (error) {
-            if (!(error instanceof PlayerError) || error.code === 'busy') throw error;
-            json(res, 200, { error: error.code });
-            return;
+          } else if (!session.network) {
+            await checkLocalAsset(uid, session, asset);
+            await files.probe(asset.file, asset.maximum);
           }
+        } catch (error) {
+          if (!(error instanceof PlayerError) || error.code === 'busy') throw error;
+          json(res, 200, { error: error.code });
+          return;
         }
         res.writeHead(204).end();
         return;
@@ -535,9 +546,7 @@ export function createPlayerServer({
           await useSession(session, () => remoteAsset(req, res, session, asset));
           return;
         }
-        const check = await permission(api, uid, session.file, asset.file);
-        const allowed = await check([session.file, asset.file]);
-        if (!allowed.has(session.file) || !allowed.has(asset.file)) throw new PlayerError('user-denied', 403);
+        await checkLocalAsset(uid, session, asset);
         const { handle, size, version } = await files.stream(asset.file, asset.maximum);
         try {
           await sendAsset(req, res, asset, size, () => handle.createReadStream({

@@ -160,6 +160,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     throw new PlayerError('not-model');
   }
   const assets = [];
+  const invalidReferences = [];
   const byReference = new Map();
   function register(value, type, required = false) {
     const [extension, maximum, mime] = formats[type];
@@ -170,7 +171,8 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     }
     if (byReference.has(location.file)) return byReference.get(location.file);
     if (assets.length >= 512) throw new PlayerError('too-many-resources', 413);
-    const item = { id: assets.length, ...location, type, maximum, mime, required };
+    const reference = /^[^/:?#]+(?:\/[^/:?#]+)*$/.test(value) && !value.split('/').includes('..') ? value : undefined;
+    const item = { id: assets.length, ...location, type, maximum, mime, required, reference };
     assets.push(item);
     byReference.set(location.file, item.id);
     return item.id;
@@ -181,11 +183,12 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const physics = refs.Physics ? register(refs.Physics, 'physics') : null;
   const pose = refs.Pose ? register(refs.Pose, 'pose') : null;
   const displayInfo = optionalAsset(refs.DisplayInfo, 'displayInfo');
-  function optionalAsset(value, type) {
-    if (!value) return null;
+  function optionalAsset(value, type, context) {
+    if (value == null || value === '') return null;
     try { return register(value, type); }
     catch (error) {
       if (error.code !== 'invalid-reference') throw error;
+      if (invalidReferences.length < 128) invalidReferences.push({ type, context });
       return null;
     }
   }
@@ -198,7 +201,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     name: name.slice(0, 120),
     entries: array(entries).map(entry => {
       const asset = register(entry?.File, 'motion');
-      const sound = optionalAsset(entry.Sound, 'audio');
+      const sound = optionalAsset(entry.Sound, 'audio', assets[asset].name);
       if (legacy && sound !== null) {
         const alternate = alternateVoice(json.version, file, entry.File, entry.Sound);
         if (alternate) assets[sound].fallback ??= resolve(file, alternate, formats.audio[0]);
@@ -225,6 +228,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const model = { name, moc, textures, physics, pose, displayInfo, motionSync, userData, expressions, motions, hitAreas,
     eyes: legacy ? ['PARAM_EYE_L_OPEN', 'PARAM_EYE_R_OPEN'] : ids('EyeBlink'),
     lips: legacy ? ['PARAM_MOUTH_OPEN_Y'] : ids('LipSync') };
+  if (invalidReferences.length) model.invalidReferences = invalidReferences;
   if (legacy) Object.assign(model, { legacy, initParams: array(json.init_param).slice(0, 512),
     initParts: array(json.init_parts_visible).slice(0, 512) });
   if (!copy) return { assets, model };

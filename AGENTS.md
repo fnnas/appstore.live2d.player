@@ -74,3 +74,9 @@ README.md
 ```
 
 Keep validation results in the pull request or work report. Pull requests should describe the resulting behavior, link related issues, and include screenshots for UI changes.
+
+### Version Boundaries for Fixups
+
+- Before merging a fix into an earlier commit, check the version changes in `package/manifest` and any release tags. Restrict the search to the current version's development range.
+- Within that range, fold the fix into the commit that introduced or last changed the behavior. Make a standalone fix commit if the current range has no corresponding change.
+- For example, given `A → 1.0.0 → B → 1.0.1 → C`, only commits in `C` are eligible fixup targets. After the next version boundary, search only the new range.

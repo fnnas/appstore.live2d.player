@@ -13,7 +13,7 @@ const motionRoot = path.resolve('.cache', motionSdk, 'Samples', 'Resources');
 const folder = '/vol1/Live2D 测试';
 const auth = { 'x-trim-userid': '1000', 'x-trim-isadmin': 'true' };
 
-export async function withBrowserFixture(run, { delayWanko = false, remoteFixture } = {}) {
+export async function withBrowserFixture(run, { delayWanko = false, remoteFixture, localMissing } = {}) {
   const legacyFixture = process.env.LIVE2D_CUBISM2_TEST_ROOT;
   const mapped = file => path.join(root, file.slice(folder.length + 1));
   let granted = true;
@@ -35,6 +35,7 @@ export async function withBrowserFixture(run, { delayWanko = false, remoteFixtur
       return readFile(path.join(root, name.split('.')[0], name));
     },
     async probe(file) {
+      if (localMissing?.(file)) throw new PlayerError('missing-file', 404);
       try { return (await lstat(mapped(file))).size; }
       catch { throw new PlayerError('missing-file', 404); }
     },

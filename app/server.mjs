@@ -419,6 +419,12 @@ export function createPlayerServer({
       }
     }
     const exists = id => resources.has(id);
+    if (model.motions.some(group => !group.entries.length || group.entries.some(entry => !exists(entry.asset)))) {
+      // Comparison describes the export even when the live controls omit unavailable files.
+      model.declaredMotionGroups = model.motions.map(({ name, entries }) => ({
+        name, files: entries.map(entry => entry.asset)
+      }));
+    }
     const unavailableMotionGroups = model.motions.flatMap(group =>
       !group.entries.some(entry => exists(entry.asset)) ? [{
         name: group.name, errors: [...new Set(group.entries.map(entry => inventory[entry.asset].error))]

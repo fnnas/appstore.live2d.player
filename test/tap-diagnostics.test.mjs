@@ -36,7 +36,12 @@ test('local preview keeps diagnostic reasons for unavailable motion groups and s
     body: JSON.stringify({ path: `${folder}/fixture.model3.json` })
   });
   assert.equal(response.status, 200);
-  const { model } = await response.json();
+  const { model, assets } = await response.json();
+  assert.deepEqual(model.declaredMotionGroups.map(({ name, files }) => [name, files.map(id => assets[id].name)]), [
+    ['TapHead', ['missing.motion3.json', 'denied.motion3.json']],
+    ['TapArm', []],
+    ['TapBody', ['usable.motion3.json']]
+  ]);
   assert.deepEqual(model.unavailableMotionGroups, [
     { name: 'TapHead', errors: ['missing-file', 'user-denied'] },
     { name: 'TapArm', errors: [] }

@@ -4,6 +4,8 @@ import { createControls } from './controls';
 import { inspectResources, measurePreview } from './inspection';
 import { summarizeAudio } from './audio-inspection';
 import { createModelCheck } from './model-check/view';
+import { describeModel, type ModelDefinition } from './model-comparison/definition';
+import { createModelComparison } from './model-comparison/view';
 import { createTapDiagnostics, type TapProgress } from './tap-diagnostics';
 import { createAtlas } from './atlas';
 import { fetchCachedAsset } from './asset-cache';
@@ -52,6 +54,7 @@ type Actor = {
   label: string; pixels: number; remote: boolean;
   inspection: ReturnType<typeof inspectResources>;
   diagnostics: ReturnType<typeof measurePreview>;
+  textures: ModelDefinition['textures'];
   motionRequest: number; expressionRequest: number; motion?: any; expression?: any;
 };
 const cast: Actor[] = [];
@@ -72,6 +75,15 @@ let pointerMode: 'pan' | 'part' = 'pan';
 const compareSaved = new Map<Actor, { zoom: number; panX: number; panY: number; paused: boolean; speed: number }>();
 const comparing = () => compareSaved.size === 2;
 const tapDiagnostics = createTapDiagnostics<Actor>();
+const modelComparison = createModelComparison<Actor>(
+  ({ model, inspection, textures }) => describeModel(model, inspection.inventory(), textures),
+  (actor, kind, id) => {
+    if (!cast.includes(actor) || !comparing()) return;
+    selectActor(actor);
+    setPanel(true);
+    panelControls.revealField(kind, id);
+  }
+);
 const modelCheck = createModelCheck<Actor>(actor => {
   const { model, session, inspection } = actor;
   return {
@@ -159,6 +171,8 @@ function setComparison(active: boolean) {
   comparisonCanvas.hidden = !active;
   ui('comparison-labels').hidden = !active;
   ui('compare-link').hidden = !active;
+  ui('compare-differences').hidden = !active;
+  if (!active) modelComparison.close();
   ui('stage').toggleAttribute('data-comparing', active);
   ui('compare-models').setAttribute('aria-pressed', String(active));
 }
@@ -588,7 +602,8 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     diagnostics.upload = next.textureUploadMs;
     next.motionSyncConfig = motionSync;
     for (const kind of bad) inspection.update(model[kind], undefined, 'invalid-json');
-    return { id, model, warnings, diagnostics, inspection, next, pixels, displayInfo, optionalWarnings, bad };
+    const textures = bitmaps.map(({ width, height }) => ({ width, height }));
+    return { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad };
   } catch (error) {
     releaseSession(id);
     next?.dispose();
@@ -726,13 +741,13 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     }
     signal.throwIfAborted();
     if (!prepared) throw Error('not-model');
-    const { id, model, warnings, diagnostics, inspection, next, pixels, displayInfo, optionalWarnings, bad } = prepared;
+    const { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad } = prepared;
     clearStageProject();
     const wasEmpty = !cast.length;
     if (resolvedMode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
     const label = uniqueLabel(model.name);
     const actor: Actor = { model: next, source: resolvedSource, runtimeSource, session: id, lease: new AbortController(), display: displayInfo,
-      pixels, label, remote, inspection, diagnostics, motionRequest: 0, expressionRequest: 0 };
+      pixels, textures, label, remote, inspection, diagnostics, motionRequest: 0, expressionRequest: 0 };
     const first = cast.length === 1 ? cast[0].model : undefined;
     if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
       first.panX = -canvas.clientWidth * .21;
@@ -1321,6 +1336,9 @@ ui('append-model').onclick = () => browse('append');
 ui('compare-models').onclick = () => {
   setComparison(!comparing());
   renderRoster();
+};
+ui('compare-differences').onclick = () => {
+  if (comparing()) modelComparison.open(cast[0], cast[1]);
 };
 ui('open-atlas').onclick = () => {
   const actor = selected;

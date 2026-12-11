@@ -399,7 +399,7 @@ export function createControls({
         if (kind === 'parts') {
           const index = owner.selectedPart === field.index ? null : field.index;
           selectPart(index);
-          if (index !== null) alignPartRow(row);
+          if (index !== null) alignFieldRow(row);
         } else {
           owner[key] = owner[key] === field.index ? null : field.index;
           element('model-settings').querySelectorAll<HTMLButtonElement>('button[data-parameter-index]').forEach(option =>
@@ -502,7 +502,7 @@ export function createControls({
     body.append(row);
   }
 
-  function alignPartRow(row: HTMLElement) {
+  function alignFieldRow(row: HTMLElement) {
     const scroller = element('model-scroll');
     const list = element('model-settings');
     // Add enough scrollable space for rows near the end to align at the top.
@@ -535,10 +535,29 @@ export function createControls({
         const group = option.closest('details');
         const row = option.closest<HTMLElement>('.model-field');
         if (group) group.open = true;
-        if (row) alignPartRow(row);
+        if (row) alignFieldRow(row);
       }
     }
     inspectField();
+  }
+
+  function revealField(kind: Kind, id: string) {
+    const field = model?.getFields(kind).find(field => field.id === id);
+    if (!model || !field) return;
+    if (kind === 'parts') model.selectedPart = field.index;
+    else model.selectedParameter = field.index;
+    select('model-kind').value = kind;
+    input('model-filter').value = '';
+    input('show-edited').checked = false;
+    setTab('model');
+
+    const attribute = kind === 'parts' ? 'data-part-index' : 'data-parameter-index';
+    const caption = element('model-settings').querySelector<HTMLButtonElement>(`button[${attribute}="${field.index}"]`);
+    const group = caption?.closest('details');
+    const row = caption?.closest<HTMLElement>('.model-field');
+    if (group) group.open = true;
+    if (row) alignFieldRow(row);
+    caption?.focus({ preventScroll: true });
   }
 
   function inspectField() {
@@ -776,7 +795,7 @@ export function createControls({
   };
 
   return {
-    bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart, audioStatus,
+    bind, started, setAudio, activateAudio, setPause, resetAudio, selectPart, revealField, audioStatus,
     syncPlayback() {
       for (const owner of sounds.keys()) syncAudio(owner);
       syncCaption();

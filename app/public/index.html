@@ -259,6 +259,7 @@
       <div class="scene-actions">
         <button id="compare-models" type="button" aria-pressed="false" data-i18n="compareModels" hidden></button>
         <label id="compare-link" hidden><input id="compare-synchronized" type="checkbox" checked><span data-i18n="compareSync"></span></label>
+        <button id="compare-differences" type="button" data-i18n="compareDifferences" hidden></button>
         <button id="send-back" type="button" data-i18n-title="sendBack" data-i18n-aria-label="sendBack">↓</button>
         <button id="bring-forward" type="button" data-i18n-title="bringForward" data-i18n-aria-label="bringForward">↑</button>
         <button id="toggle-character" type="button" data-i18n="hide"></button>
@@ -267,6 +268,17 @@
       </div>
     </section>
   </main>
+  <dialog id="comparison-diff" aria-labelledby="comparison-diff-title">
+    <div class="browser-head">
+      <strong id="comparison-diff-title" data-i18n="compareDifferences"></strong>
+      <form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form>
+    </div>
+    <div class="browser-content">
+      <p id="comparison-diff-pair"></p>
+      <p id="comparison-diff-summary" class="control-note" role="status"></p>
+      <div id="comparison-diff-results"></div>
+    </div>
+  </dialog>
   <dialog id="atlas" aria-labelledby="atlas-title">
     <div id="atlas-handle" class="browser-head"><strong id="atlas-title" data-i18n="textureAtlas"></strong><form method="dialog"><button class="quiet close" data-i18n-aria-label="close">×</button></form></div>
     <div class="control-section control-row">

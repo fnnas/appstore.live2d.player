@@ -11,6 +11,7 @@ import { prepareMotionSync } from './formats/motionsync3/player';
 import { traceWindow, type ParameterSample } from './parameter-trace';
 import { createLegacyModel } from './formats/cubism2/runtime';
 import { legacyMotion, legacyExpression } from './formats/cubism2/animation';
+import { normalizeMotion } from './formats/motion3/normalize.mjs';
 
 const id = (name: string) => CubismFramework.getIdManager().getId(name);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -259,8 +260,8 @@ export class PlayerModel extends CubismUserModel {
       this.track = { legacy, time: 0, duration: legacy.duration, idle, fps: legacy.fps, events: [] };
       return;
     }
-    const definition = JSON.parse(new TextDecoder().decode(buffer));
-    const motion = this.loadMotion(buffer, buffer.byteLength, entry.name, undefined, undefined,
+    const { definition, bytes } = normalizeMotion(buffer);
+    const motion = this.loadMotion(bytes, bytes.byteLength, entry.name, undefined, undefined,
       undefined, undefined, undefined, true);
     if (!motion) throw Error('motion-invalid');
     if (entry.fadeIn !== undefined) motion.setFadeInTime(entry.fadeIn);

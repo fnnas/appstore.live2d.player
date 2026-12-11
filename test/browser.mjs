@@ -802,6 +802,10 @@ try {
   definition.UserData = [{ Time: .25, Value: 'Cue' }];
   definition.Meta.UserDataCount = 1;
   definition.Meta.TotalUserDataSize = 3;
+  // Some third-party exports put the opacity curve last and report stale segment totals.
+  definition.Curves.push({ Target: 'Model', Id: 'Opacity', Segments: [0, 1, 0, definition.Meta.Duration, 1] });
+  definition.Meta.CurveCount++;
+  definition.Meta.TotalSegmentCount += 2;
   await page.locator('#motion-file').setInputFiles({
     name: 'fixture.motion3.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(definition))
   });

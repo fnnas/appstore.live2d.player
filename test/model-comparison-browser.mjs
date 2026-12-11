@@ -85,6 +85,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, errors }
   assert.match(await page.locator('#comparison-diff-pair').textContent(), /A · Wanko\s+B · Mao/);
   assert.equal(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth), true);
   await page.keyboard.press('Escape');
+  await dialog.locator('.comparison-diff-row').first().waitFor({ state: 'detached' });
   assert.deepEqual(errors, []);
   console.log('A/B differences verified equivalent exports, changed definitions, field navigation, and mobile layout.');
 }, { localMissing: file => file.endsWith('/Mao/motions/mtn_02.motion3.json') });

@@ -33,6 +33,9 @@ export function createModelComparison<T extends { label: string }>(
   const participants = document.getElementById('comparison-diff-pair')!;
   const summary = document.getElementById('comparison-diff-summary')!;
   const results = document.getElementById('comparison-diff-results')!;
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) results.replaceChildren();
+  });
 
   function side(owner: T, letter: Side, category: Category, id: string, item?: Item) {
     const cell = document.createElement('div');

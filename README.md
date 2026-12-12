@@ -216,6 +216,8 @@ npm ci
 npm run build
 ```
 
+如需缩小安装包，可在构建前运行 `python -m pip install zopfli==0.4.3`。发布流水线已安装此依赖。打包时分别为 `app.tgz` 和 FPK 选择较小的 gzip 压缩结果，未安装时使用标准库最高压缩级别。
+
 调试构建在 `dist/` 生成未签名的 `.fpk` 和对应的 `.fpk.sha256`。
 
 构建会压缩前端脚本，并把后端合并为单个 `server.mjs`。同次构建生成的 `.source-maps.zip` 包含前后端的映射，可配合对应版本的源码排查问题。

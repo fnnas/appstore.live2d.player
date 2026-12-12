@@ -11,21 +11,31 @@ import tarfile
 import tempfile
 
 
-def archive(files):
+def archive(files, *, compact=False):
     result = io.BytesIO()
-    with gzip.GzipFile(fileobj=result, mode="wb", mtime=0) as compressed:
-        with tarfile.open(fileobj=compressed, mode="w", format=tarfile.USTAR_FORMAT) as tar:
-            parents = {part.as_posix() for name in files for part in Path(name).parents if part != Path(".")}
-            for name in sorted(parents):
-                info = tarfile.TarInfo(name)
-                info.type, info.mode = tarfile.DIRTYPE, 0o755
-                tar.addfile(info)
-            for name, data in sorted(files.items()):
-                info = tarfile.TarInfo(name)
-                info.size = len(data)
-                info.mode = 0o755 if name.startswith("cmd/") else 0o644
-                tar.addfile(info, io.BytesIO(data))
-    return result.getvalue()
+    with tarfile.open(fileobj=result, mode="w", format=tarfile.USTAR_FORMAT) as tar:
+        parents = {part.as_posix() for name in files for part in Path(name).parents if part != Path(".")}
+        for name in sorted(parents):
+            info = tarfile.TarInfo(name)
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            tar.addfile(info)
+        for name, data in sorted(files.items()):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            info.mode = 0o755 if name.startswith("cmd/") else 0o644
+            tar.addfile(info, io.BytesIO(data))
+    raw = result.getvalue()
+    standard = gzip.compress(raw, compresslevel=9, mtime=0)
+    if not compact:
+        return standard
+    try:
+        from zopfli.gzip import compress
+    except ModuleNotFoundError as error:
+        if error.name != "zopfli":
+            raise
+        logging.warning("Using standard gzip. Install zopfli for smaller FPKs.")
+        return standard
+    return min(standard, compress(raw, numiterations=15), key=len)
 
 
 def read_tree(root):
@@ -74,7 +84,7 @@ def main():
     files = read_tree(staged)
     for size, name in [(64, "ICON.PNG"), (256, "ICON_256.PNG")]:
         files[f"ui/images/icon_{size}.png"] = package[name]
-    package["app.tgz"] = archive(files)
+    package["app.tgz"] = archive(files, compact=True)
     manifest = package["manifest"].decode("utf-8").rstrip()
     version = re.search(r"^version=(.+)$", manifest, re.MULTILINE)[1].strip()
     package["manifest"] = f"{manifest}\nchecksum={hashlib.md5(package['app.tgz']).hexdigest()}\n".encode()
@@ -105,7 +115,7 @@ def main():
 
     output = args.output or root / "dist" / f"appstore.live2d.player.{version}.all.fpk"
     output.parent.mkdir(parents=True, exist_ok=True)
-    result = archive(package)
+    result = archive(package, compact=True)
     atomic_write(output, result, verify=verify)
     if verify is not None:
         print("Verified FPK signature, developer certificate and payload checksums.")

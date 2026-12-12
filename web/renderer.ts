@@ -164,6 +164,8 @@ export class PlayerModel extends CubismUserModel {
   private physicsValues: Float32Array | null = null;
   private renderWidth = 0;
   private renderHeight = 0;
+  private readonly maxRenderSize: number;
+  private readonly transformMatrix = new CubismMatrix44();
   disposed = false;
 
   constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, spec: any, shaders: string) {
@@ -174,6 +176,7 @@ export class PlayerModel extends CubismUserModel {
     super();
     this.canvas = canvas;
     this.gl = gl;
+    this.maxRenderSize = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
     this.spec = spec;
     this.shaders = shaders;
   }
@@ -526,8 +529,8 @@ export class PlayerModel extends CubismUserModel {
   }
 
   resize() {
-    const { canvas, gl } = this;
-    const size = Math.min(window.devicePixelRatio || 1, 2, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) /
+    const { canvas } = this;
+    const size = Math.min(window.devicePixelRatio || 1, 2, this.maxRenderSize /
       Math.max(1, canvas.clientWidth, canvas.clientHeight));
     const width = Math.max(1, Math.round(canvas.clientWidth * size));
     const height = Math.max(1, Math.round(canvas.clientHeight * size));
@@ -683,14 +686,18 @@ export class PlayerModel extends CubismUserModel {
     const width = Math.max(1, canvas.clientWidth), height = Math.max(1, canvas.clientHeight);
     this.scale = Math.min(width * fitRatio / bounds.width, height / bounds.height) * .82 * this.zoom;
     const sx = 2 * this.scale / width, sy = 2 * this.scale / height;
-    const matrix = new CubismMatrix44();
+    const matrix = this.transformMatrix;
     const angle = this.rotation * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const fx = this.flipX ? -1 : 1, fy = this.flipY ? -1 : 1;
     const a = sx * cos * fx, b = -sy * sin * fx, c = sx * sin * fy, d = sy * cos * fy;
-    matrix.setMatrix(new Float32Array([a, b, 0, 0, c, d, 0, 0, 0, 0, 1, 0,
-      2 * this.panX / width - a * bounds.x - c * bounds.y,
-      -2 * this.panY / height - b * bounds.x - d * bounds.y, 0, 1]));
+    const values = matrix.getArray();
+    values[0] = a;
+    values[1] = b;
+    values[4] = c;
+    values[5] = d;
+    values[12] = 2 * this.panX / width - a * bounds.x - c * bounds.y;
+    values[13] = -2 * this.panY / height - b * bounds.x - d * bounds.y;
     const model = this.getModel();
     const step = this.paused || this.previewPose ? 0 : delta * this.speed;
     const lastSample = this.parameterSamples.at(-1);

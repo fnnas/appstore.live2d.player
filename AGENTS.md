@@ -43,6 +43,8 @@ Preserve fnOS user and directory authorization checks and the destination checks
 
 ## Testing
 
+WSL storage is limited. Run from the Windows checkout under `/mnt/d/` and keep downloads, dependencies, samples, caches, and build outputs on the Windows drive in the repository. Use a dedicated WSL temporary directory only when Linux filesystem semantics are required. Remove it after use, including on failure, without keeping a backup in WSL. Never remove shared tools or unrelated files.
+
 Split automated tests by feature or format. Use `test/<feature>.test.mjs` for backend regressions and `test/<feature>-browser.mjs` for dedicated browser flows. Keep `test/browser.mjs` for cross-feature smoke coverage and register new routine suites in `package.json`.
 
 Record online reproduction cases in `test/README.md` with the model URL, the steps to reproduce, and the expected behavior. Keep routine tests reproducible with local fixtures. Run the backend suite on Linux for changes to filesystem access or lifecycle scripts. On Windows, run it through WSL with `wsl.exe --cd /mnt/d/git/fnnas/appstore.live2d.player -- npm test` when Node.js and npm are installed in the distribution. Use the browser suite for playback, scene controls, and PNG export changes.

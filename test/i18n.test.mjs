@@ -30,6 +30,22 @@ test('all UI catalogs cover the same keys and interpolation values', async () =>
   }
 });
 
+test('Japanese and Korean terminology stays consistent across UI and package catalogs', async () => {
+  for (const [locale, rejected] of [
+    ['ja-JP', /瀏覽器|點按|画像|パラメーター/],
+    ['ko-KR', /倍律|질감|파일|하세요|매개변수|할 수|로컬/]
+  ]) {
+    const ui = await read(`web/locales/${locale}.json`);
+    for (const text of [ui, await read(`package/i18n/${locale}`), await read(`app/lifecycle/i18n/${locale}`)]) {
+      assert.doesNotMatch(text, rejected, locale);
+    }
+    const catalog = JSON.parse(ui);
+    assert.equal(catalog.physicsOutputScale, '倍率');
+    assert.ok(catalog.textureAtlas.includes(catalog.resourceTexture));
+    assert.ok(catalog.textureAtlas.includes(catalog.statisticsAtlases));
+  }
+});
+
 test('App Center descriptions and changelogs match the manifest in all ten locales', async () => {
   assert.deepEqual((await list('package/i18n')).sort(), locales);
   const manifest = await read('package/manifest');

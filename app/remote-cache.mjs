@@ -45,7 +45,7 @@ export function createRemoteCache({ parent = tmpdir(), maximum = 1024 * 1024 * 1
       }
     }
 
-    function remember(id, data) {
+    function remember(id, data, hash) {
       tail = tail.then(async () => {
         if (closed || entries.has(id) || allocated + data.length > maximum) return;
         allocated += data.length;
@@ -56,7 +56,7 @@ export function createRemoteCache({ parent = tmpdir(), maximum = 1024 * 1024 * 1
             if (!bytesWritten) throw Error('incomplete preview cache write');
             position += bytesWritten;
           }
-          entries.set(id, { start: offset, size: data.length });
+          entries.set(id, { start: offset, size: data.length, hash });
           offset += data.length;
         } catch {
           allocated -= data.length;
@@ -78,6 +78,11 @@ export function createRemoteCache({ parent = tmpdir(), maximum = 1024 * 1024 * 1
       return tail;
     }
 
-    return { read, remember, close };
+    function metadata(id) {
+      const entry = entries.get(id);
+      if (entry) return { size: entry.size, hash: entry.hash };
+    }
+
+    return { read, remember, metadata, close };
   };
 }

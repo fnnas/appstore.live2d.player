@@ -55,9 +55,9 @@ function acceptsGzip(header = '') {
   return gzip > 0 && gzip >= (weights.get('identity') ?? 0);
 }
 
-function revalidate(req, res, headers, version) {
-  if (version === undefined) return false;
-  const opaque = `"${digest(version)}"`;
+function revalidate(req, res, headers, hash) {
+  if (hash === undefined) return false;
+  const opaque = `"${hash}"`;
   headers['cache-control'] = privateCache;
   headers.etag = `W/${opaque}`;
   const validator = req.headers['if-none-match']?.trim();
@@ -68,12 +68,17 @@ function revalidate(req, res, headers, version) {
   return true;
 }
 
-async function sendAsset(req, res, asset, size, openStream, version) {
+function assetHeaders(asset, size) {
   const headers = { 'content-type': asset.mime };
   const compressible = size >= 1024 && (asset.type === 'moc' || asset.mime === 'application/json');
   if (compressible) headers.vary = 'Accept-Encoding';
-  if (revalidate(req, res, headers, version)) return;
-  const gzip = compressible && acceptsGzip(req.headers['accept-encoding']);
+  return headers;
+}
+
+async function sendAsset(req, res, asset, size, openStream, hash) {
+  const headers = assetHeaders(asset, size);
+  if (revalidate(req, res, headers, hash)) return;
+  const gzip = headers.vary && acceptsGzip(req.headers['accept-encoding']);
   if (gzip) headers['content-encoding'] = 'gzip';
   else headers['content-length'] = size;
 
@@ -262,25 +267,29 @@ export function createPlayerServer({
       for (;;) {
         const cached = await network.cache.read(asset.id);
         signal.throwIfAborted();
-        if (cached) return consume(cached);
+        if (cached) return consume(cached, network.cache.metadata(asset.id)?.hash);
         const pending = network.pending.get(asset.id);
         if (!pending) break;
-        await pending.catch(() => {});
+        // A cancelled owner must not cancel other requests for this resource.
+        const shared = await pending.catch(() => undefined);
+        signal.throwIfAborted();
+        if (shared) return consume(shared.data, shared.hash);
       }
       const pending = readRemoteAsset(network, asset, signal).then(async ({ data }) => {
         const total = network.bytes - (network.sizes.get(asset.id) ?? 0) + data.length;
         if (total > maxModelBytes) throw new PlayerError('too-large', 413);
         network.sizes.set(asset.id, data.length);
         network.bytes = total;
-        await network.cache.remember(asset.id, data);
-        return data;
+        const hash = digest(data);
+        await network.cache.remember(asset.id, data, hash);
+        return { data, hash };
       });
       network.pending.set(asset.id, pending);
-      let data;
-      try { data = await pending; }
+      let result;
+      try { result = await pending; }
       finally { network.pending.delete(asset.id); }
       signal.throwIfAborted();
-      return consume(data);
+      return consume(result.data, result.hash);
     });
   }
 
@@ -337,10 +346,12 @@ export function createPlayerServer({
       throw new PlayerError('remote-admin', 403);
     }
     try {
-      await remoteBytes(res, session.network, asset, async data => {
+      const entry = session.network.cache.metadata(asset.id);
+      if (entry && revalidate(req, res, assetHeaders(asset, entry.size), entry.hash)) return;
+      await remoteBytes(res, session.network, asset, async (data, hash) => {
         res.setTimeout(18000, () => res.destroy());
         // A slow client still holds the downloaded buffer in memory.
-        await sendAsset(req, res, asset, data.length, () => Readable.from([data]), data);
+        await sendAsset(req, res, asset, data.length, () => Readable.from([data]), hash);
       });
     } catch (error) {
       if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
@@ -563,7 +574,7 @@ export function createPlayerServer({
         try {
           await sendAsset(req, res, asset, size, () => handle.createReadStream({
             start: 0, end: size - 1, autoClose: false
-          }), version);
+          }), version === undefined ? undefined : digest(version));
         } finally {
           await handle.close();
         }

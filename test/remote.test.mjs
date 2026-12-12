@@ -13,14 +13,45 @@ test('remote preview caches isolate sessions and release their storage budget', 
   const second = newCache();
   t.after(async () => Promise.all([first.close(), second.close()]));
   const data = Buffer.from('abcd');
-  await first.remember(0, data);
+  await first.remember(0, data, 'first');
   await second.remember(0, data);
+  assert.deepEqual(first.metadata(0), { size: 4, hash: 'first' });
+  assert.equal(second.metadata(0), undefined);
   assert.deepEqual(await first.read(0), data);
   assert.equal(await second.read(0), undefined);
   await first.close();
+  assert.equal(first.metadata(0), undefined);
   assert.equal(await first.read(0), undefined);
   await second.remember(0, data);
   assert.deepEqual(await second.read(0), data);
+});
+
+test('parallel requests share one download even without spool capacity', async t => {
+  let downloads = 0;
+  const gate = Promise.withResolvers();
+  const server = createPlayerServer({ cache: { maximum: 0 }, remote: async url => {
+    if (url.endsWith('.json')) return { url, data: Buffer.from(JSON.stringify({
+      Version: 3, FileReferences: { Moc: 'demo.moc3', Textures: ['texture.png'] }
+    })) };
+    downloads++;
+    await gate.promise;
+    return { url, data: Buffer.from(`asset-${downloads}`) };
+  } });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { gate.resolve(); server.close(); });
+  const base = `http://127.0.0.1:${server.address().port}${prefix}/api/`;
+  const headers = { 'x-trim-userid': '1000', 'content-type': 'application/json' };
+  const preview = await (await fetch(base + 'preview-url', { method: 'POST', headers,
+    body: JSON.stringify({ url: 'https://models.example/demo.model3.json' }) })).json();
+  const url = `${base}preview/${preview.id}/asset/1`;
+  let arrivals = 0;
+  server.on('request', () => { if (++arrivals === 2) setImmediate(gate.resolve); });
+  const pair = await Promise.all([fetch(url, { headers }), fetch(url, { headers })]);
+  assert.deepEqual(await Promise.all(pair.map(response => response.text())), ['asset-1', 'asset-1']);
+  assert.equal(downloads, 1);
+  const fresh = await fetch(url, { headers: { ...headers, 'if-none-match': pair[0].headers.get('etag') } });
+  assert.equal(await fresh.text(), 'asset-2');
 });
 
 test('URL parsing handles redirects, relative assets and encoded paths', () => {

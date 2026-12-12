@@ -72,7 +72,7 @@ const files = {
     const entries = (await readdir(mapped(file), { withFileTypes: true }))
       .map(item => ({ name: item.name, directory: item.isDirectory() }));
     if (file === folder) {
-      entries.push({ name: controllerFile, directory: false });
+      if (!entries.some(item => item.name === controllerFile)) entries.push({ name: controllerFile, directory: false });
       entries.push({ name: 'standalone', directory: true });
       if (partName && !entries.some(item => item.name === partName)) entries.push({ name: partName, directory: false });
       if (legacyRoot) entries.push({ name: legacyAnimation, directory: false });

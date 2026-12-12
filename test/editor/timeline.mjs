@@ -25,6 +25,31 @@ export async function verifyTimeline({ page, direct, modelFile, runtimeFile, fol
   const nextFrame = await stageFrame();
   assert.ok(start.opaque > 1000 && nextFrame.opaque > 1000);
   assert.notEqual(nextFrame.hash, start.hash);
+  const graph = dock.locator('canvas.project-curve');
+  const pixels = () => graph.evaluate(canvas => {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let cursor = -1, curve = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > data[i + 2]) cursor = (i / 4) % canvas.width;
+      if (data[i] < data[i + 2]) curve++;
+    }
+    return { cursor, curve };
+  });
+  assert.deepEqual(await pixels(), { cursor: -1, curve: 0 });
+  const togglePlot = () => dock.locator('details').evaluate(details => new Promise(resolve => {
+    details.addEventListener('toggle', () => resolve(), { once: true });
+    details.querySelector('summary').click();
+  }));
+  await togglePlot();
+  const visible = await pixels();
+  assert.ok(visible.curve > 0 && visible.cursor > 0);
+  await slider.fill('60');
+  assert.ok((await pixels()).cursor > visible.cursor);
+  await togglePlot();
+  await slider.fill('41');
+  assert.ok((await pixels()).cursor > visible.cursor, 'collapsed plot skips repaint');
+  await togglePlot();
+  assert.deepEqual(await pixels(), visible);
   await page.locator('#motion-file').setInputFiles({
     name: 'invalid.motion3.json', mimeType: 'application/json', buffer: Buffer.from('{}')
   });

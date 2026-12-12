@@ -222,7 +222,9 @@ npm run build
 
 构建脚本会下载并校验 Cubism 5 SDK for Web R5，再生成 `app.tgz` 和 FPK。
 
-已有相同的 SDK ZIP 时，可以将路径传给构建命令。
+Cubism SDK、MotionSync 和 Cubism 2 运行库分别缓存。构建时校验原始文件的 SHA-256，自动重新下载损坏的默认缓存，并修复解压目录中缺失或改变的文件。GitHub Actions 按各自的校验值独立缓存这三份依赖。
+
+已有相同的 SDK ZIP 时，可以将路径传给构建命令。手动指定的文件校验失败时会停止构建并保留原文件。
 
 ```sh
 npm run build -- /path/to/CubismSdkForWeb-5-r.5.zip

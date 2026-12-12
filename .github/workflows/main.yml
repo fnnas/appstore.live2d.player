@@ -81,17 +81,28 @@ jobs:
           console.log(`archive=.cache/${name}.zip`);
           console.log(`motion_archive=.cache/${motion.name}.zip`);
           console.log(`legacy_core=.cache/${legacy.file}`);
-          console.log(`cache_key=${name}-${sha256}-${motion.sha256}-${legacy.sha256}`);
+          console.log(`sdk_hash=${sha256}`);
+          console.log(`motion_hash=${motion.sha256}`);
+          console.log(`legacy_hash=${legacy.sha256}`);
           NODE
 
       - name: Cache Cubism SDK archive
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          path: |
-            ${{ steps.cubism.outputs.archive }}
-            ${{ steps.cubism.outputs.motion_archive }}
-            ${{ steps.cubism.outputs.legacy_core }}
-          key: cubism-web-${{ steps.cubism.outputs.cache_key }}
+          path: ${{ steps.cubism.outputs.archive }}
+          key: cubism-sdk-${{ steps.cubism.outputs.sdk_hash }}
+
+      - name: Cache MotionSync archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.cubism.outputs.motion_archive }}
+          key: cubism-motion-${{ steps.cubism.outputs.motion_hash }}
+
+      - name: Cache Cubism 2 runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.cubism.outputs.legacy_core }}
+          key: cubism-legacy-${{ steps.cubism.outputs.legacy_hash }}
 
       - name: Install dependencies
         run: npm ci

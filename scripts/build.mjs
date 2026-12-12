@@ -1,9 +1,9 @@
-import { createHash } from 'node:crypto';
+import { verifiedFile } from './sdk-cache.mjs';
 import { cp, lstat, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { build } from 'esbuild';
 
 const { values, positionals } = parseArgs({
@@ -37,52 +37,17 @@ function run(command, args) {
   if (child.error) throw child.error;
   if (child.status !== 0) throw Error(`${command} exited with status ${child.status}`);
 }
-let archive;
-try { archive = await readFile(zip); }
-catch (error) {
-  if (error.code !== 'ENOENT' || positionals[0]) throw error;
-  const response = await fetch(`https://cubism.live2d.com/sdk-web/bin/${name}.zip`, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw Error(`Cubism SDK download failed with HTTP ${response.status}`);
-  archive = Buffer.from(await response.arrayBuffer());
-  if (createHash('sha256').update(archive).digest('hex') === checksum) await writeFile(zip, archive);
-}
-if (createHash('sha256').update(archive).digest('hex') !== checksum) throw Error('Invalid Cubism SDK checksum');
-run(python, ['-m', 'zipfile', '-e', zip, cache]);
-const sdk = path.join(cache, name);
 const sync = JSON.parse(await readFile(new URL('./motion-sync-sdk.json', import.meta.url), 'utf8'));
-const syncZip = path.join(cache, `${sync.name}.zip`);
-let syncArchive = await readFile(syncZip).catch(error => {
-  if (error.code !== 'ENOENT') throw error;
-  return undefined;
-});
-if (!syncArchive) {
-  const response = await fetch(`https://cubism.live2d.com/motion-sync-plugin/bin/${sync.name}.zip`, {
-    signal: AbortSignal.timeout(120000)
-  });
-  if (!response.ok) throw Error(`MotionSync Plugin download failed with HTTP ${response.status}`);
-  syncArchive = Buffer.from(await response.arrayBuffer());
-  if (createHash('sha256').update(syncArchive).digest('hex') === sync.sha256) await writeFile(syncZip, syncArchive);
-}
-if (createHash('sha256').update(syncArchive).digest('hex') !== sync.sha256) throw Error('Invalid MotionSync Plugin checksum');
-run(python, ['-m', 'zipfile', '-e', syncZip, cache]);
-const motionSdk = path.join(cache, sync.name);
 const legacy = JSON.parse(await readFile(new URL('./cubism2-sdk.json', import.meta.url), 'utf8'));
-const legacyFile = path.join(cache, legacy.file);
-const legacyCore = await readFile(legacyFile).catch(async error => {
-  if (error.code !== 'ENOENT') throw error;
-  const response = await fetch(legacy.url, { signal: AbortSignal.timeout(120000) });
-  if (!response.ok) throw Error(`Cubism ${legacy.version} download failed with HTTP ${response.status}`);
-  const data = Buffer.from(await response.arrayBuffer());
-  if (createHash('sha256').update(data).digest('hex') !== legacy.sha256) {
-    throw Error(`Invalid Cubism ${legacy.version} runtime checksum`);
-  }
-  await mkdir(path.dirname(legacyFile), { recursive: true });
-  await writeFile(legacyFile, data);
-  return data;
-});
-if (createHash('sha256').update(legacyCore).digest('hex') !== legacy.sha256) {
-  throw Error(`Invalid Cubism ${legacy.version} runtime checksum`);
-}
+const sdk = path.join(cache, name);
+const motionSdk = path.join(cache, sync.name);
+const syncZip = `${motionSdk}.zip`;
+const [, , legacyCore] = await Promise.all([
+  verifiedFile(zip, checksum, positionals[0] ? null : `https://cubism.live2d.com/sdk-web/bin/${name}.zip`),
+  verifiedFile(syncZip, sync.sha256, `https://cubism.live2d.com/motion-sync-plugin/bin/${sync.name}.zip`),
+  verifiedFile(path.join(cache, legacy.file), legacy.sha256, legacy.url)
+]);
+run(python, ['scripts/extract-sdk.py', cache, zip, name, syncZip, sync.name]);
 const output = path.join(cache, 'stage');
 const priorStage = await lstat(output).catch(error => {
   if (error.code !== 'ENOENT') throw error;
@@ -180,9 +145,15 @@ for (const { path: filename, text, contents } of bundles.flatMap(bundle => bundl
 const packArgs = ['-B', 'scripts/pack.py', output];
 if (values.sign) packArgs.push('--sign');
 if (values.output) packArgs.push('--output', values.output);
-run(python, packArgs);
+const execute = promisify(execFile);
 
 const { version } = JSON.parse(await readFile('package.json', 'utf8'));
 const sourceMaps = path.join(root, 'dist', `appstore.live2d.player.${version}.source-maps.zip`);
 await mkdir(path.dirname(sourceMaps), { recursive: true });
-run(python, ['-m', 'zipfile', '-c', sourceMaps, ...maps]);
+await Promise.all([
+  execute(python, packArgs).then(({ stdout, stderr }) => {
+    process.stdout.write(stdout);
+    process.stderr.write(stderr);
+  }),
+  execute(python, ['-m', 'zipfile', '-c', sourceMaps, ...maps])
+]);

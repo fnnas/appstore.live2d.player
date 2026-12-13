@@ -46,6 +46,7 @@ test('saving a remote model reuses cached assets and checks access to the select
   const requests = [];
   const remote = async url => {
     requests.push(url);
+    if (missing && url === secondTextureUrl) observed = await (await progress()).json();
     if (offline || (missing && url === secondTextureUrl)) throw new PlayerError('remote-fetch', 502);
     return { url, data: Buffer.from(url === modelUrl ? JSON.stringify(data) : url) };
   };
@@ -85,10 +86,18 @@ test('saving a remote model reuses cached assets and checks access to the select
   assert.equal((await requestAsset(preview.model.moc, 1000, false)).status, 403);
   assert.deepEqual(requests, [modelUrl, mocUrl, textureUrl]);
 
+  let observed;
+  const progress = (uid = 1000, admin = true) => fetch(`${base}preview/${preview.id}/save-progress`, {
+    headers: { 'x-trim-userid': String(uid), 'x-trim-isadmin': String(admin) }
+  });
+  assert.equal((await progress(2000)).status, 404);
+  assert.equal((await progress(1000, false)).status, 403);
   missing = true;
   assert.equal((await save()).status, 502);
   assert.deepEqual(requests, [modelUrl, mocUrl, textureUrl, secondTextureUrl]);
   assert.deepEqual((await readdir(target)).sort(), ['demo', 'link']);
+  assert.deepEqual(observed, { done: 2, total: 9, bytes: mocUrl.length + textureUrl.length });
+  assert.equal(await (await progress()).json(), null);
   missing = false;
   const result = await save();
   assert.equal(result.status, 200);

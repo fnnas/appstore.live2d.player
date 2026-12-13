@@ -312,6 +312,7 @@ export function createPlayerServer({
       const manifest = Buffer.from(JSON.stringify(copy.manifest));
       if (manifest.length > manifestLimit) throw new PlayerError('too-large', 413);
       let bytes = 0;
+      const progress = session.saveProgress = { done: 0, total: copy.assets.length + 1, bytes: 0 };
       const savedPath = await files.saveModel(folder, copy.name, async write => {
         for (const asset of copy.assets) {
           try {
@@ -319,6 +320,8 @@ export function createPlayerServer({
               bytes += data.length;
               if (bytes > maxModelBytes) throw new PlayerError('too-large', 413);
               await write(asset.output, data);
+              progress.done++;
+              progress.bytes = bytes;
             });
           } catch (error) {
             if (error instanceof PlayerError) throw new PlayerError(error.code, error.status, asset.name);
@@ -327,6 +330,8 @@ export function createPlayerServer({
         }
         if (res.destroyed) throw new PlayerError('save-failed');
         await write(null, manifest);
+        progress.done++;
+        progress.bytes += manifest.length;
       }, copy.legacy);
       return { path: savedPath };
     } catch (error) {
@@ -337,6 +342,7 @@ export function createPlayerServer({
       if (['ENOSPC', 'EDQUOT'].includes(error?.code)) throw new PlayerError('save-failed', 507);
       throw error;
     } finally {
+      delete session.saveProgress;
       saving.delete(uid);
     }
   }
@@ -545,6 +551,14 @@ export function createPlayerServer({
           return;
         }
         res.writeHead(204).end();
+        return;
+      }
+      const progressRoute = /^\/api\/preview\/([a-f0-9-]{36})\/save-progress$/.exec(route);
+      if (req.method === 'GET' && progressRoute) {
+        const session = ownSession(progressRoute[1], uid);
+        if (!session.network) throw new PlayerError('not-found', 404);
+        if (session.network.privateOrigin && req.headers['x-trim-isadmin'] !== 'true') throw new PlayerError('remote-admin', 403);
+        json(res, 200, session.saveProgress ?? null);
         return;
       }
       if (req.method === 'POST' && saveRoute) {

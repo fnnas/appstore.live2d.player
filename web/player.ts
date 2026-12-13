@@ -1112,6 +1112,27 @@ function updateSaveButton() {
   localize(button, msg(button.disabled ? 'savingModel' : 'saveLocal'));
 }
 
+async function saveWithProgress(actor: Actor, folder: string, signal: AbortSignal) {
+  const route = `preview/${actor.session}/save`;
+  const monitor = new AbortController();
+  async function poll() {
+    try {
+      const state = await api<{ done: number; total: number; bytes: number } | null>(`${route}-progress`, undefined, monitor.signal);
+      if (state && selected === actor && !monitor.signal.aborted) {
+        localize(ui('save-local'), () => `${t('savingModel')} ${state.done}/${state.total} · ${(state.bytes / 1048576).toFixed(1)} MiB`);
+      }
+    } catch { /* Reporting failures must not interrupt a save. */ }
+    if (!monitor.signal.aborted) timer = window.setTimeout(poll, 500);
+  }
+  let timer = window.setTimeout(poll, 500);
+  try {
+    return await api<{ path: string }>(route, folder, signal);
+  } finally {
+    monitor.abort();
+    clearTimeout(timer);
+  }
+}
+
 async function saveLocal() {
   const actor = selected;
   if (!actor?.remote || savesInProgress.has(actor)) return;
@@ -1126,7 +1147,7 @@ async function saveLocal() {
       if (wait) await new Promise(resolve => setTimeout(resolve, wait));
       signal.throwIfAborted();
       try {
-        const { path } = await api<{ path: string }>(`preview/${actor.session}/save`, folder, signal);
+        const { path } = await saveWithProgress(actor, folder, signal);
         toast(msg('modelSaved', { path }));
         return;
       } catch (error) {

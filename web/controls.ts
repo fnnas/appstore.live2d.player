@@ -1,6 +1,7 @@
 import { shortcuts } from './shortcuts';
 import { idleEntries } from './motion-order';
 import { PlayerModel } from './renderer';
+import { waveform } from './waveform';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
 import { createMotionCurves } from './motion-curves/view';
@@ -61,6 +62,9 @@ export function createControls({
     observe?: (status: AudioObservation) => void;
     source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
   const sounds = new Map<PlayerModel, Sound>();
+  const wave = waveform(() => setPause(true), seconds => {
+    if (model) seekTo(seconds + model.audioDelay / 1000);
+  });
   const names = new WeakMap<PlayerModel, string>();
   const captions = new WeakMap<NonNullable<PlayerModel['track']>, string>();
   const caption = element('motion-caption');
@@ -87,6 +91,7 @@ export function createControls({
     const sound = sounds.get(owner);
     if (sound) {
       sounds.delete(owner);
+      if (model === owner) wave.bind();
       sound.audio.pause();
       sound.audio.removeAttribute('src');
       sound.source?.disconnect();
@@ -104,6 +109,7 @@ export function createControls({
     const sound: Sound = { audio, url: URL.createObjectURL(data), starting: false, blocked: false,
       data, mapping, observe, motionSync: 'idle' };
     sounds.set(owner, sound);
+    if (owner === model) wave.bind(sound);
     audio.src = sound.url;
     audio.addEventListener('error', () => {
       if (sounds.get(owner) !== sound) return;
@@ -596,6 +602,7 @@ export function createControls({
 
   function bind(next: PlayerModel | null, info?: any) {
     model = next;
+    wave.bind(next ? sounds.get(next) : undefined);
     display = {
       parameters: labels(info?.Parameters),
       parts: labels(info?.Parts),
@@ -850,6 +857,7 @@ export function createControls({
       for (const owner of sounds.keys()) syncAudio(owner);
       if (!model || time - lastRefresh < 100) return;
       lastRefresh = time;
+      wave.tick();
       syncCaption();
       updateView();
       if (!element('play-pane').hidden) transport();

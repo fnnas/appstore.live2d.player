@@ -84,6 +84,10 @@ try {
   assert.equal(await caption.locator('b').count(), 0);
   await page.waitForFunction(() => window.testMotionAudio?.readyState >= 2 && !window.testMotionAudio.paused);
   await page.locator('#interaction-tab').click();
+  await page.click('#waveform summary');
+  await page.locator('#wave-status').filter({ hasText: /[0-9] s/ }).waitFor();
+  assert.equal(await page.locator('#audition').evaluate(el => el.src), await page.evaluate(() => window.testMotionAudio.src));
+  await page.click('#waveform summary');
   const delay = page.locator('#audio-delay');
   await delay.fill('10000');
   await delay.blur();

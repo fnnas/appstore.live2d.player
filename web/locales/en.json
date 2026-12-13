@@ -1,4 +1,5 @@
 {
+  "audioDelay": "Audio delay (ms)",
   "performanceOverlay": "Performance overlay",
   "renderQuality": "Rendering quality",
   "renderScale": "Resolution",

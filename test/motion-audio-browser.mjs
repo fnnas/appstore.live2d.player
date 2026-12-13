@@ -84,6 +84,13 @@ try {
   assert.equal(await caption.locator('b').count(), 0);
   await page.waitForFunction(() => window.testMotionAudio?.readyState >= 2 && !window.testMotionAudio.paused);
   await page.locator('#interaction-tab').click();
+  const delay = page.locator('#audio-delay');
+  await delay.fill('10000');
+  await delay.blur();
+  assert.equal(await page.evaluate(() => window.testMotionAudio.paused), true);
+  await delay.fill('0');
+  await delay.blur();
+  await page.waitForFunction(() => !window.testMotionAudio.paused);
   await showDialogue.uncheck();
   await caption.waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.testMotionAudio.paused), false);

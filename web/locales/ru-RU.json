@@ -1,4 +1,5 @@
 {
+  "audioDelay": "Задержка звука (мс)",
   "performanceOverlay": "Монитор производительности",
   "renderQuality": "Качество отрисовки",
   "renderScale": "Разрешение",

@@ -1,4 +1,5 @@
 {
+  "audioDelay": "音频延迟（毫秒）",
   "performanceOverlay": "性能浮窗",
   "renderQuality": "渲染质量",
   "renderScale": "渲染分辨率",

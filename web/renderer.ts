@@ -130,6 +130,7 @@ export class PlayerModel extends CubismUserModel {
   opacity = 1;
   visible = true;
   allowTap = true;
+  audioDelay = 0;
   fadeSeconds?: number;
   flick = false;
   gestureMode = 'sequence';

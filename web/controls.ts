@@ -187,9 +187,9 @@ export function createControls({
     const sound = sounds.get(owner), track = owner.track;
     if (!sound || !track) return;
     const { audio } = sound;
-    const time = track.time;
-    const validTime = Number.isFinite(audio.duration) && time < audio.duration;
-    const shouldPlay = isPreviewVisible() && !document.hidden && !owner.paused && !owner.previewPose && time < track.duration &&
+    const time = track.time - owner.audioDelay / 1000;
+    const validTime = time >= 0 && Number.isFinite(audio.duration) && time < audio.duration;
+    const shouldPlay = isPreviewVisible() && !document.hidden && !owner.paused && !owner.previewPose && time >= 0 && track.time < track.duration &&
       (!Number.isFinite(audio.duration) || validTime);
     if (validTime && (force || Math.abs(audio.currentTime - time) > .22)) audio.currentTime = time;
     if (!shouldPlay) audio.pause();
@@ -625,6 +625,7 @@ export function createControls({
     input('physics-enabled').checked = model.physics;
     input('pose-enabled').checked = model.pose;
     input('auto-idle').checked = prefs(model).idle;
+    input('audio-delay').valueAsNumber = model.audioDelay;
     input('motion-volume').valueAsNumber = prefs(model).volume;
     input('audio-lips').checked = prefs(model).lips;
     input('follow').disabled = !model.hasFollow;
@@ -748,6 +749,13 @@ export function createControls({
     if (!model) return;
     model.speed = Number(select('play-speed').value);
     applyAudio(model);
+  };
+  input('audio-delay').onchange = () => {
+    if (!model) return;
+    const delay = input('audio-delay');
+    model.audioDelay = Math.min(10000, Math.max(-10000, delay.valueAsNumber || 0));
+    delay.valueAsNumber = model.audioDelay;
+    syncAudio(model, true);
   };
   for (const name of ['motion-sound', 'motion-volume', 'audio-lips']) input(name).oninput = () => {
     if (!model) return;

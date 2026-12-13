@@ -1,4 +1,5 @@
 {
+  "audioDelay": "Retardo de audio (ms)",
   "performanceOverlay": "Monitor de rendimiento",
   "renderQuality": "Calidad de renderizado",
   "renderScale": "Resolución",

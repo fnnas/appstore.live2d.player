@@ -23,5 +23,11 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, errors }) => {
   await page.locator('#canvas').focus();
   await press('Space');
   assert.equal(await page.locator('#pause').getAttribute('aria-pressed'), 'false');
+  await press('h');
+  await page.mouse.move(120, 120);
+  await page.locator('#stage[data-resting]').waitFor();
+  await page.mouse.move(140, 140);
+  await page.locator('#stage:not([data-resting])').waitFor();
+  await press('Escape');
   assert.deepEqual(errors, []);
 });

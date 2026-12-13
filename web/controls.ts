@@ -816,8 +816,21 @@ export function createControls({
   input('background-color').oninput = setBackground;
   button('reset-view').onclick = resetView;
   button('snapshot').onclick = snapshot;
+  let hideTimer = 0;
+  function wakeStage() {
+    clearTimeout(hideTimer);
+    delete stage.dataset.resting;
+    if (workspace.dataset.focusView !== 'true' && document.fullscreenElement !== stage) return;
+    hideTimer = window.setTimeout(() => {
+      if (!element('stage-tools').matches(':hover')) stage.dataset.resting = 'true';
+    }, 2400);
+  }
+  for (const event of ['pointermove', 'pointerdown', 'focusin']) stage.addEventListener(event, wakeStage);
+  document.addEventListener('keydown', wakeStage);
+  document.addEventListener('fullscreenchange', wakeStage);
   function focusView(active: boolean) {
     workspace.dataset.focusView = String(active);
+    wakeStage();
     button('exit-focus').hidden = !active && !document.fullscreenElement;
     if (active) button('exit-focus').focus();
   }

@@ -525,3 +525,5 @@ dialog footer { border-top: 1px solid var(--border); justify-content: end; gap: 
 #audio-controls { flex-wrap: wrap; }
 #audio-delay { width: 6em; }
 #local-lip audio, #local-lip input { max-width: 100%; }
+.stage[data-resting] #stage-tools { opacity: 0; pointer-events: none; }
+.stage[data-resting] #canvas { cursor: none; }

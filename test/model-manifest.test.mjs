@@ -59,3 +59,23 @@ test('Cubism 2 manifests accept trailing commas and preserve old resource format
   assert.throws(() => parseModel(Buffer.from('{"Version":3,"FileReferences":{"Moc":"demo.moc3","Textures":["texture.png",]}}'), file),
     { code: 'invalid-json' });
 });
+
+test('Cubism 2 comments, trailing commas and unusable optional references preserve playable motions', () => {
+  const source = String.raw`{
+    "model":"demo.moc", // geometry
+    "textures":["sheet.png", /* atlas */ ],
+    "physics":"missing", "pose":false,
+    "motions":{"idle":[{"file":"idle.mtn","sound":"test","text":"\" // /* keep */ ,]"}]},
+    /* metadata */
+  }`;
+  const { model, copy } = parseModel(Buffer.from(source), file, { copy: true });
+  assert.equal(model.motions[0].entries[0].text, '" // /* keep */ ,]');
+  assert.deepEqual(model.invalidReferences.map(item => item.type), ['physics', 'pose', 'audio']);
+  assert.equal(copy.manifest.physics, undefined);
+  assert.equal(copy.manifest.pose, undefined);
+  assert.equal(copy.manifest.motions.idle[0].sound, undefined);
+  assert.equal(parseModel(Buffer.from(JSON.stringify(copy.manifest)), file).model.motions[0].entries.length, 1);
+  for (const broken of [source + '/*', source.replace('false', '1/**/2'), source.replace('"demo.moc"', '"demo.moc')]) {
+    assert.throws(() => parseModel(Buffer.from(broken), file), { code: 'invalid-json' });
+  }
+});

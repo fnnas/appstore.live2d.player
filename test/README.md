@@ -86,3 +86,9 @@
 在「打开模型 → 网址」输入下方链接。应显示角色，并在资源检查中列出 `texture_00.png` 和 `kasumi_school_summer.physics`。保存到本地后可通过生成的 `.model.json` 重新打开。
 
 [Kasumi 模型](https://github.com/Eikanya/Live2d-model/raw/refs/heads/master/BanG%20Dream!/startapp/live2d/chara/001/001_school_summer/kasumi_school_summer.moc)
+
+### 战舰少女 209_2 · 含注释的 Cubism 2 清单
+
+从网址打开模型，确认画面和待机动作正常。手动播放 `GLASS_Off`，检查动作可用，资源检查应报告无效的音频引用 `test`，不应请求该占位文件。
+
+[209_2 模型](https://github.com/Eikanya/Live2d-model/raw/refs/heads/master/%E6%88%98%E8%88%B0%E5%B0%91%E5%A5%B3/209_2/model.model.json)

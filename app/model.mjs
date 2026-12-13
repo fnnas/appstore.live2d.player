@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { cleanManifest } from './formats/cubism2/manifest.mjs';
 import { PlayerError, inside } from './access.mjs';
 import { alternateVoice } from './formats/live2dviewerex/voice.mjs';
 
@@ -56,6 +57,7 @@ function localCopy(json, refs, model, assets, extra, legacy) {
     const manifest = { ...json, model: assetPath(model.moc), textures: model.textures.map(assetPath) };
     for (const field of ['physics', 'pose']) {
       if (model[field] !== null) manifest[field] = assetPath(model[field]);
+      else delete manifest[field];
     }
     if (Array.isArray(json.expressions)) {
       manifest.expressions = json.expressions.map((entry, index) => ({
@@ -113,34 +115,12 @@ function resolveLocal(file, value, extension) {
   return inside(root, full) ? { file: full, name: path.posix.basename(full) } : null;
 }
 
-function withoutTrailingCommas(text) {
-  const pieces = [];
-  let quoted = false;
-  let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const character = text[i];
-    if (quoted && character === '\\') i++;
-    else if (character === '"') quoted = !quoted;
-    else if (!quoted && character === ',') {
-      let next = i + 1;
-      while (' \t\r\n'.includes(text[next] ?? '\0')) next++;
-      if (text[next] === ']' || text[next] === '}') {
-        pieces.push(text.slice(start, i));
-        start = i + 1;
-      }
-    }
-  }
-  pieces.push(text.slice(start));
-  return pieces.join('');
-}
-
 export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file), copy = false } = {}) {
   const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
   let json;
   try { json = JSON.parse(text); }
   catch {
-    // Some Cubism 2 manifests contain trailing commas. Leave quoted content and other formats alone.
-    try { json = JSON.parse(withoutTrailingCommas(text)); }
+    try { json = JSON.parse(cleanManifest(text)); }
     catch { throw new PlayerError('invalid-json'); }
     if (!oldModel(json)) throw new PlayerError('invalid-json');
   }
@@ -180,8 +160,8 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const moc = register(refs.Moc, 'moc', true);
   if (refs.Textures.length > 16) throw new PlayerError('too-many-resources', 413);
   const textures = refs.Textures.map(value => register(value, 'texture', true));
-  const physics = refs.Physics ? register(refs.Physics, 'physics') : null;
-  const pose = refs.Pose ? register(refs.Pose, 'pose') : null;
+  const physics = optionalAsset(refs.Physics, 'physics');
+  const pose = optionalAsset(refs.Pose, 'pose');
   const displayInfo = optionalAsset(refs.DisplayInfo, 'displayInfo');
   function optionalAsset(value, type, context) {
     if (value == null || value === '') return null;

@@ -1,4 +1,10 @@
 {
+  "playlist": "Wiedergabeliste",
+  "allMotions": "Alle Bewegungen",
+  "queueGap": "Abstand (s)",
+  "returnIdle": "Zurück zum Leerlauf",
+  "prevMotion": "Vorherige Bewegung",
+  "nextMotion": "Nächste Bewegung",
   "sequence": "Der Reihe nach",
   "random": "Zufällig",
   "shuffle": "Zufällig ohne Wiederholung",

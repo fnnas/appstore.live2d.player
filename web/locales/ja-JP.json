@@ -1,4 +1,10 @@
 {
+  "playlist": "連續再生",
+  "allMotions": "全ての動き",
+  "queueGap": "間隔（秒）",
+  "returnIdle": "待機に戾る",
+  "prevMotion": "前の動き",
+  "nextMotion": "次の動き",
   "sequence": "順番に再生",
   "random": "無作爲に再生",
   "shuffle": "重複なく無作爲に再生",

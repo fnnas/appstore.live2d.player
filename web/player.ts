@@ -1,3 +1,4 @@
+import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
 import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
@@ -115,6 +116,7 @@ const modelCheck = createModelCheck<Actor>(actor => {
     open: (asset, signal) => resource(session, asset.id, signal, inspection.cacheKey(asset.id))
   };
 }, toast);
+const playlist = createPlaylist<Actor>((entry, actor) => playMotion(entry, actor, false, undefined, true), playIdle);
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,
   isPreviewVisible: () => !projectDocumentOpen,
@@ -122,6 +124,7 @@ const panelControls = createControls({
   selectIdle: () => playIdle(),
   clearMotionSelection: () => {
     if (!selected) return;
+    playlist.cancel(selected);
     selected.motionRequest++;
     tapDiagnostics.interrupt(selected);
     selected.motion = undefined;
@@ -222,6 +225,7 @@ function selectActor(actor: Actor | null) {
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
   renderer = actor?.model ?? null;
+  playlist.bind(actor);
   modelCheck.select(actor);
   tapDiagnostics.select(actor);
   modelStatistics.select(actor);
@@ -258,6 +262,7 @@ function selectActor(actor: Actor | null) {
 }
 
 function releaseActor(actor: Actor) {
+  playlist.cancel(actor);
   if (compareSaved.has(actor)) setComparison(false);
   actor.lease.abort();
   panelControls.resetAudio(actor.model);
@@ -396,6 +401,7 @@ function animate(time: number) {
     paintScene(previous ? Math.min((time - previous) / 1000, .05) : 1 / 60);
     if (!document.hidden) {
       for (const actor of cast) {
+        if (timelineOwner !== actor.model) playlist.tick(actor, time);
         if (actor.model.visible) actor.diagnostics.frame(performance.now(), previous ? time - previous : 0, actor.model.shadersReady);
       }
       if (selected && time - lastDiagnostics >= 500 && !ui('inspect-pane').hidden) {
@@ -871,8 +877,9 @@ function highlight(scope: string, selected?: HTMLElement) {
   ui(scope).querySelectorAll('button').forEach(element =>
     element.setAttribute('aria-pressed', String(element === selected)));
 }
-async function playMotion(entry: any, actor = selected, idle = false, trace?: TapProgress) {
+async function playMotion(entry: any, actor = selected, idle = false, trace?: TapProgress, queued = false) {
   if (!actor) return;
+  if (!queued) playlist.cancel(actor);
   if (idle && timelineOwner === actor.model) return;
   const { model, session, lease: { signal } } = actor;
   if (!trace) tapDiagnostics.interrupt(actor);
@@ -927,6 +934,7 @@ function playIdle(actor = selected) {
   if (!actor || !panelControls.idle(actor.model)) return;
   const entries = idleEntries(actor.model);
   if (!entries.length) return;
+  playlist.cancel(actor);
   const request = actor.motionRequest + 1;
   actor.model.onIdleEnd = () => {
     if (request === actor.motionRequest && !actor.lease.signal.aborted) playIdle(actor);
@@ -1404,6 +1412,7 @@ motionFile.onchange = async () => {
   const actor = selected, file = motionFile.files?.[0];
   motionFile.value = '';
   if (!actor || !file) return;
+  playlist.cancel(actor);
   tapDiagnostics.interrupt(actor);
   const stamp = ++actor.motionRequest;
   try {

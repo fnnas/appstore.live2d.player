@@ -123,6 +123,28 @@
               <p class="control-note" data-i18n="motionCurveHelp"></p>
             </details>
           </div>
+          <details class="control-section" id="playlist">
+            <summary data-i18n="playlist"></summary>
+            <div class="control-row">
+              <select id="queue-group" data-i18n-aria-label="motions"><option value="" data-i18n="allMotions"></option></select>
+              <select id="queue-order" data-i18n-aria-label="playlist">
+                <option value="sequence" data-i18n="sequence"></option>
+                <option value="random" data-i18n="random"></option>
+                <option value="shuffle" data-i18n="shuffle"></option>
+              </select>
+            </div>
+            <div class="control-row">
+              <label><span data-i18n="queueGap"></span><input id="queue-gap" type="number" min="0" max="60" step="0.5"></label>
+              <label><input type="checkbox" id="queue-idle"><span data-i18n="returnIdle"></span></label>
+            </div>
+            <div class="control-row">
+              <button type="button" id="queue-prev" data-i18n-aria-label="prevMotion">◀</button>
+              <button type="button" id="queue-start" data-i18n="play"></button>
+              <button type="button" id="queue-stop" data-i18n="stop"></button>
+              <button type="button" id="queue-next" data-i18n-aria-label="nextMotion">▶</button>
+              <output id="queue-position"></output>
+            </div>
+          </details>
           <div class="tabs asset-tabs" role="group" data-i18n-aria-label="playbackAssets">
             <button id="motion-tab" type="button" aria-controls="motions" aria-pressed="true" data-i18n="motions"></button>
             <button id="expression-tab" type="button" aria-controls="expressions" aria-pressed="false" data-i18n="expressions"></button>

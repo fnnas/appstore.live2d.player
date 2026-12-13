@@ -1,4 +1,10 @@
 {
+  "playlist": "Playlist",
+  "allMotions": "All motions",
+  "queueGap": "Gap (s)",
+  "returnIdle": "Return to idle",
+  "prevMotion": "Previous motion",
+  "nextMotion": "Next motion",
   "sequence": "In order",
   "random": "Random",
   "shuffle": "Shuffle without repeats",

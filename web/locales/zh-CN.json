@@ -1,4 +1,10 @@
 {
+  "playlist": "播放列表",
+  "allMotions": "全部动作",
+  "queueGap": "间隔（秒）",
+  "returnIdle": "结束后恢复待机",
+  "prevMotion": "上一个动作",
+  "nextMotion": "下一个动作",
   "sequence": "顺序播放",
   "random": "随机播放",
   "shuffle": "随机不重复",

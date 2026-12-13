@@ -1,4 +1,10 @@
 {
+  "playlist": "再生目錄",
+  "allMotions": "모든 動作",
+  "queueGap": "間隔 (秒)",
+  "returnIdle": "待機로 돌아가기",
+  "prevMotion": "앞 動作",
+  "nextMotion": "다음 動作",
   "sequence": "차례로 再生",
   "random": "무작위로 再生",
   "shuffle": "重複없이 무작위로 再生",

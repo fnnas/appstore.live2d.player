@@ -1,4 +1,10 @@
 {
+  "playlist": "Liste de lecture",
+  "allMotions": "Tous les mouvements",
+  "queueGap": "Intervalle (s)",
+  "returnIdle": "Revenir au repos",
+  "prevMotion": "Mouvement précédent",
+  "nextMotion": "Mouvement suivant",
   "sequence": "Dans l’ordre",
   "random": "Aléatoire",
   "shuffle": "Aléatoire sans répétition",

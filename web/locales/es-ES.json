@@ -1,4 +1,10 @@
 {
+  "playlist": "Lista de reproducción",
+  "allMotions": "Todos los movimientos",
+  "queueGap": "Pausa (s)",
+  "returnIdle": "Volver al reposo",
+  "prevMotion": "Movimiento anterior",
+  "nextMotion": "Movimiento siguiente",
   "sequence": "En orden",
   "random": "Aleatorio",
   "shuffle": "Aleatorio sin repetir",

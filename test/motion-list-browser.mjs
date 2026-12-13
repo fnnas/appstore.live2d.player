@@ -23,7 +23,14 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, errors }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('#play-tab').click();
   await page.locator('#motion-search').fill('');
-  assert.ok(await row.count() > 1);
+  const total = await row.count();
+  assert.ok(total > 1);
+  for (const [withData, withoutData] of [['audio', 'silent'], ['text', 'unspoken']]) {
+    await page.selectOption('#motion-kind', withData);
+    const included = await row.count();
+    await page.selectOption('#motion-kind', withoutData);
+    assert.equal(included + await row.count(), total);
+  }
   assert.ok(await page.locator('#play-pane').evaluate(p => p.scrollWidth <= p.clientWidth + 1));
   assert.deepEqual(errors, []);
 });

@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "音聲なし",
+  "withoutDialogue": "臺詞なし",
   "assetCache": "ブラウザのキャッシュ",
   "cacheHits": "再利用率",
   "clearCurrent": "此の模型分を消す",

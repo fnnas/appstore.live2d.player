@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "Без звука",
+  "withoutDialogue": "Без реплик",
   "assetCache": "Кеш браузера",
   "cacheHits": "Попадания",
   "clearCurrent": "Очистить для модели",

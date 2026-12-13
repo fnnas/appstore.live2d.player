@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "無音訊",
+  "withoutDialogue": "無臺詞",
   "assetCache": "瀏覽器快取",
   "cacheHits": "本頁命中率",
   "clearCurrent": "清除目前模型",

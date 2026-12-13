@@ -102,7 +102,8 @@ export function motionList(container: HTMLElement, groups: { name: string; entri
     const term = search.value.trim().toLowerCase();
     const min = seconds.valueAsNumber || 0;
     const candidates = rows.filter(({ entry, text }) => text.includes(term) &&
-      (!kind.value || (kind.value === 'audio' ? entry.sound != null : Boolean(entry.text))));
+      (!kind.value || ({ audio: entry.sound != null, silent: entry.sound == null,
+        text: Boolean(entry.text), unspoken: !entry.text })[kind.value]));
     for (const { heading, row } of rows) heading.hidden = row.hidden = true;
     status.hidden = false;
     localize(status, msg('resourceLoading'));

@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "Without audio",
+  "withoutDialogue": "Without dialogue",
   "assetCache": "Browser cache",
   "cacheHits": "Hits",
   "clearCurrent": "Clear model cache",

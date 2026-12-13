@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "无音频",
+  "withoutDialogue": "无台词",
   "assetCache": "浏览器缓存",
   "cacheHits": "本页命中率",
   "clearCurrent": "清理当前模型",

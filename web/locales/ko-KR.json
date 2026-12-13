@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "音聲 없음",
+  "withoutDialogue": "臺詞 없음",
   "assetCache": "웨브閱覽器 림시記憶",
   "cacheHits": "再利用率",
   "clearCurrent": "이 模型分 지우기",

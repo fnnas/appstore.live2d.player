@@ -1,4 +1,6 @@
 {
+  "withoutAudio": "Sans audio",
+  "withoutDialogue": "Sans dialogue",
   "assetCache": "Cache du navigateur",
   "cacheHits": "Accès en cache",
   "clearCurrent": "Vider pour ce modèle",

@@ -80,3 +80,9 @@
 打开模型后，检查「互动 → 模型行为」下的判定框开关。模型应正常展示，开关应禁用并给出原因。
 
 [Z23 模型](https://azlassets.nagami.moe/CN/live2d/z23_hx/z23_hx.model3.json)
+
+### Kasumi · 无清单的 Cubism 2 模型
+
+在「打开模型 → 网址」输入下方链接。应显示角色，并在资源检查中列出 `texture_00.png` 和 `kasumi_school_summer.physics`。保存到本地后可通过生成的 `.model.json` 重新打开。
+
+[Kasumi 模型](https://github.com/Eikanya/Live2d-model/raw/refs/heads/master/BanG%20Dream!/startapp/live2d/chara/001/001_school_summer/kasumi_school_summer.moc)

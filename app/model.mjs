@@ -28,7 +28,7 @@ const legacyTypes = {
   moc: [/\.moc$/i, 64 * MiB, 'application/octet-stream'],
   motion: [/\.mtn$/i, 8 * MiB, 'text/plain; charset=utf-8'],
   expression: [/\.json$/i, 2 * MiB, 'application/json'],
-  physics: [/\.json$/i, 4 * MiB, 'application/json'],
+  physics: [/\.(?:json|physics)$/i, 4 * MiB, 'application/json'],
   pose: [/\.json$/i, 2 * MiB, 'application/json']
 };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);

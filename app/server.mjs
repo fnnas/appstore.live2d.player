@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { standaloneModel } from './formats/cubism2/standalone.mjs';
 import { urlHistory } from './url-history.mjs';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -231,15 +232,24 @@ export function createPlayerServer({
     }
     const companions = companionManifests(remoteName(url));
     const { result, parsed: { assets, model } } = await remoteTransfer(response, async signal => {
+      let foundManifest = false;
       const load = async target => {
         const result = await fetchRemote(target, manifestLimit, privateOrigin, signal);
+        foundManifest = true;
         const parsed = parseModel(result.data, result.url, { resolve: resolveRemote, filename: remoteName(result.url) });
         return { result, parsed };
       };
       if (!companions.length) return load(url.href);
-      return loadCompanion(companions,
-        name => load(new URL(encodeURIComponent(name), url).href),
-        file => matchesRemoteGeometry(file, url));
+      try {
+        return await loadCompanion(companions,
+          name => load(new URL(encodeURIComponent(name), url).href),
+          file => matchesRemoteGeometry(file, url));
+      } catch (error) {
+        if (foundManifest || error.code !== 'remote-missing' || !/\.moc$/i.test(url.pathname)) throw error;
+        const inferred = await standaloneModel(url, target => fetchRemote(target, manifestLimit, privateOrigin, signal, true));
+        if (!inferred) throw error;
+        return inferred;
+      }
     });
     const geometryUrl = companions.length && assets[model.moc].file !== url.href ? url.href : undefined;
     if (geometryUrl) assets[model.moc].file = geometryUrl;

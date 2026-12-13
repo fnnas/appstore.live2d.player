@@ -110,3 +110,45 @@ test('a Cubism 2 .moc selects a matching legacy companion locally and remotely',
   disabled.add(`${directory}/model.json`);
   assert.equal((await post('preview', { path: moc })).status, 400);
 });
+
+test('a standalone Cubism 2 URL discovers numbered textures and saves a reusable manifest', async t => {
+  const folder = '/vol1/demo';
+  const source = 'https://models.example/old/demo.moc?version=2';
+  const names = ['demo.1024/texture_00.png', 'demo.1024/texture_01.png', 'demo.physics'];
+  const local = new Map();
+  const files = {
+    read: file => local.get(file),
+    probe: file => local.get(file).length,
+    async saveModel(destination, name, produce, legacy) {
+      assert.equal(legacy, true);
+      const manifest = `${destination}/${name}.model.json`;
+      await produce(async (asset, bytes) => local.set(asset ? `${destination}/assets/${asset}` : manifest, bytes));
+      return manifest;
+    }
+  };
+  const api = async (method, { path }) => method === 'getUserAccessibleFolders' ? { paths: [folder] }
+    : path.map(file => ({ path: file, readable: true, writable: true }));
+  const remote = async (url, limit, { head }) => {
+    if (url !== source && !names.some(name => url === new URL(name, source).href)) throw new PlayerError('remote-missing', 404);
+    return { url, data: head ? undefined : Buffer.from(url) };
+  };
+  const server = createPlayerServer({ api, files, remote });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const post = async (route, body) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}${prefix}/api/${route}`, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-trim-userid': '1000' }, body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(result));
+    return result;
+  };
+  const preview = await post('preview-url', { url: source });
+  assert.equal(preview.model.textures.length, 2);
+  assert.equal(preview.assets[preview.model.physics].name, 'demo.physics');
+  const saved = await post(`preview/${preview.id}/save`, { path: folder });
+  const reopened = await post('preview', saved);
+  assert.deepEqual(reopened.model, preview.model);
+  assert.deepEqual(reopened.warnings, []);
+});

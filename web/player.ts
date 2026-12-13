@@ -557,35 +557,48 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     const maxTextureSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     let pixels = 0;
     async function loadTextures() {
-      for (const asset of model.textures as number[]) {
-        const blob = await loadAsset(id, asset, signal, inspection, response => response.blob());
-        const header = new DataView(await blob.slice(0, 24).arrayBuffer());
-        if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) {
-          throw Error('texture-invalid');
-        }
-        const width = header.getUint32(16), height = header.getUint32(20);
-        pixels += width * height;
-        if (!width || !height || width > maxTextureSize || height > maxTextureSize || pixels > 64 * 1024 * 1024) {
-          throw Error('texture-invalid');
-        }
-        if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
-          throw Error('scene-textures');
-        }
-        // The modern shaders invert V. The legacy core expects texture rows flipped at upload.
-        const decodeStart = performance.now();
-        const bitmap = await createImageBitmap(blob, {
-          premultiplyAlpha: 'premultiply', imageOrientation: model.legacy ? 'flipY' : 'from-image'
-        })
-          .catch(() => { throw Error('texture-invalid'); });
-        const decode = performance.now() - decodeStart;
-        diagnostics.decode += decode;
-        inspection.record(asset, { decode });
-        if (signal.aborted) {
-          bitmap.close();
+      let slot = 0;
+      let failed = false;
+      async function worker() {
+        while (!failed && slot < model.textures.length) {
           signal.throwIfAborted();
+          const index = slot++;
+          try { await decodeTexture(model.textures[index], index); }
+          catch (error) { failed = true; throw error; }
         }
-        bitmaps.push(bitmap);
       }
+      // Drain both workers before closing any decoded bitmaps on failure.
+      const results = await Promise.allSettled([worker(), worker()]);
+      for (const result of results) if (result.status === 'rejected') throw result.reason;
+    }
+    async function decodeTexture(asset: number, index: number) {
+      const blob = await loadAsset(id, asset, signal, inspection, response => response.blob());
+      const header = new DataView(await blob.slice(0, 24).arrayBuffer());
+      if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) {
+        throw Error('texture-invalid');
+      }
+      const width = header.getUint32(16), height = header.getUint32(20);
+      pixels += width * height;
+      if (!width || !height || width > maxTextureSize || height > maxTextureSize || pixels > 64 * 1024 * 1024) {
+        throw Error('texture-invalid');
+      }
+      if (mode === 'append' && pixels + cast.reduce((total, actor) => total + actor.pixels, 0) > scenePixelLimit) {
+        throw Error('scene-textures');
+      }
+      // The modern shaders invert V. The legacy core expects texture rows flipped at upload.
+      const decodeStart = performance.now();
+      const bitmap = await createImageBitmap(blob, {
+        premultiplyAlpha: 'premultiply', imageOrientation: model.legacy ? 'flipY' : 'from-image'
+      })
+        .catch(() => { throw Error('texture-invalid'); });
+      const decode = performance.now() - decodeStart;
+      diagnostics.decode += decode;
+      inspection.record(asset, { decode });
+      if (signal.aborted) {
+        bitmap.close();
+        signal.throwIfAborted();
+      }
+      bitmaps[index] = bitmap;
     }
     if (model.legacy) await loadCubism2(`${base}/vendor/live2d.min.js`);
     signal.throwIfAborted();

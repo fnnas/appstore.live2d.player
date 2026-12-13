@@ -1341,8 +1341,7 @@ function endPointer(event: PointerEvent) {
     tapDiagnostics.begin(actor, { ...tap, group: group?.name ?? unavailable?.name }, reason);
     return;
   }
-  const previous = group.entries.indexOf(actor.motion);
-  const entry = group.entries[(previous + 1) % group.entries.length];
+  const entry = model.nextGesture(group);
   const trace = tapDiagnostics.begin(actor, { ...tap, group: group.name, motion: entry.name });
   void playMotion(entry, actor, false, trace);
 }

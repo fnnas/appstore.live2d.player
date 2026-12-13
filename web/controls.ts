@@ -630,6 +630,8 @@ export function createControls({
     const groups = model.spec.motions;
     input('flick-enabled').disabled = !groups.some((group: any) => /^flick/i.test(group.name));
     input('flick-enabled').checked = model.flick;
+    select('gesture-order').value = model.gestureMode;
+    select('gesture-order').disabled = !groups.some((g: any) => /^(tap|flick)/i.test(g.name) && g.entries?.length > 1);
     input('tap-enabled').disabled = !groups.some((group: any) => /^tap/i.test(group.name));
     input('show-hitboxes').disabled = !model.hasHitboxes;
     localize(hitboxReason, model.hasHitboxes ? '' :
@@ -763,6 +765,7 @@ export function createControls({
     model.follow = input('follow').checked;
     if (!model.follow) model.lookAt(0, 0);
   };
+  select('gesture-order').onchange = () => { if (model) model.gestureMode = select('gesture-order').value; };
   input('flick-enabled').onchange = () => { if (model) model.flick = input('flick-enabled').checked; };
   input('tap-enabled').onchange = () => { if (model) model.allowTap = input('tap-enabled').checked; };
   input('show-hitboxes').onchange = () => { if (model) model.showHitboxes = input('show-hitboxes').checked; };

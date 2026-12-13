@@ -129,6 +129,15 @@ export class PlayerModel extends CubismUserModel {
   visible = true;
   allowTap = true;
   flick = false;
+  gestureMode = 'sequence';
+  readonly gestureOrders = new Map<string, MotionOrder>();
+
+  nextGesture(group: { name: string; entries: any[] }) {
+    let order = this.gestureOrders.get(group.name);
+    if (!order) this.gestureOrders.set(group.name, order = new MotionOrder());
+    if (order.mode !== this.gestureMode) order.reset(this.gestureMode);
+    return group.entries[order.next(group.entries.length)];
+  }
   readonly idleOrder = new MotionOrder();
   onIdleEnd?: () => void;
   showHitboxes = false;

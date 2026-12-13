@@ -1,4 +1,5 @@
 {
+  "gestureOrder": "Gesture order",
   "withoutAudio": "Without audio",
   "withoutDialogue": "Without dialogue",
   "assetCache": "Browser cache",

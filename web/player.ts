@@ -545,6 +545,7 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
   const { id, model, warnings, assets } = await api(typeof source === 'string' ? 'preview' : 'preview-url', source, signal);
   let next: PlayerModel | undefined;
   const bitmaps: ImageBitmap[] = [];
+  const textureKeys: string[] = [];
   try {
     const diagnostics = measurePreview(start, performance.now() - start);
     const inspection = inspectResources(assets ?? [], code => {
@@ -572,7 +573,11 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
       for (const result of results) if (result.status === 'rejected') throw result.reason;
     }
     async function decodeTexture(asset: number, index: number) {
-      const blob = await loadAsset(id, asset, signal, inspection, response => response.blob());
+      const blob = await loadAsset(id, asset, signal, inspection, response => {
+        const key = inspection.cacheKey(asset), etag = response.headers.get('etag');
+        if (key && etag) textureKeys[index] = JSON.stringify([key, etag, Boolean(model.legacy)]);
+        return response.blob();
+      });
       const header = new DataView(await blob.slice(0, 24).arrayBuffer());
       if (header.byteLength < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a) {
         throw Error('texture-invalid');
@@ -628,7 +633,7 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     }
     signal.throwIfAborted();
     next = new PlayerModel(canvas, gl, model, `${base}/vendor/shaders/`);
-    const bad = next.load(moc, bitmaps, physics, pose);
+    const bad = next.load(moc, bitmaps, physics, pose, textureKeys);
     next.setPartNames(displayInfo?.Parts);
     if (userData) {
       try { next.setMeshUserData(userData); }

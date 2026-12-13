@@ -7,11 +7,22 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   const showHitboxes = page.getByRole('switch', { name: '显示点击判定框' });
   const hitboxes = page.locator('#hitbox-overlay');
   const selectedPart = page.locator('button[data-part-index][aria-pressed="true"]');
+  await page.addInitScript(() => {
+    const proto = WebGL2RenderingContext.prototype;
+    const upload = proto.texImage2D;
+    window.bitmapUploads = 0;
+    proto.texImage2D = function (...args) {
+      if (args.at(-1) instanceof ImageBitmap) window.bitmapUploads++;
+      return upload.apply(this, args);
+    };
+  });
   const deliveriesBeforeOpen = textureDeliveries.length;
   await page.goto(await modelUrl('Mao'));
   await waitForModel('Mao');
   const firstTexture = textureDeliveries[deliveriesBeforeOpen];
   assert.ok(firstTexture?.etag, 'the first preview exposes a texture validator');
+  const uploads = await page.evaluate(() => window.bitmapUploads);
+  assert.ok(uploads > 0);
   const deliveriesBeforeAppend = textureDeliveries.length;
   await page.locator('#append-model').click();
   assert.equal(await page.locator('#browser-title').textContent(), '追加模型');
@@ -24,6 +35,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   assert.notEqual(reusedTexture.lease, firstTexture.lease);
   assert.equal(reusedTexture.validator, firstTexture.etag);
   assert.equal(reusedTexture.status, 304);
+  assert.equal(await page.evaluate(() => window.bitmapUploads), uploads);
   const firstActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao', exact: true });
   const secondActor = page.locator('#scene-cast').getByRole('button', { name: 'Mao (2)', exact: true });
   await page.locator('#compare-models').click();

@@ -84,7 +84,7 @@ export async function fetchCachedAsset(url: string, lease: string, signal: Abort
     // A current, authorized preview must validate the resource before we can read its cached body.
     await markUsed(db, cached, false).catch(() => {});
     signal.throwIfAborted();
-    return new Response(cached.body);
+    return new Response(cached.body, { headers: { etag: cached.etag } });
   }
 
   const etag = response.headers.get('etag');
@@ -94,5 +94,5 @@ export async function fetchCachedAsset(url: string, lease: string, signal: Abort
   signal.throwIfAborted();
   if (body.size <= maxBytes) await markUsed(db, { url, etag, body }, true).catch(() => {});
   signal.throwIfAborted();
-  return new Response(body);
+  return new Response(body, { headers: { etag } });
 }

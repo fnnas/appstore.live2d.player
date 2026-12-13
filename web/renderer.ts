@@ -1,5 +1,6 @@
 import { CubismFramework, LogLevel } from '@cubism/live2dcubismframework';
 import { CubismUserModel } from '@cubism/model/cubismusermodel';
+import { acquireTexture, discardTextures } from './texture-pool';
 import { MotionOrder } from './motion-order';
 import { CubismMatrix44 } from '@cubism/math/cubismmatrix44';
 import { CubismEyeBlink } from '@cubism/effect/cubismeyeblink';
@@ -87,6 +88,7 @@ const vertexBounds = (model: any, transparent: ReadonlySet<number>) => {
 
 export class PlayerModel extends CubismUserModel {
   static discardContext(gl: WebGL2RenderingContext) {
+    discardTextures(gl);
     releasePartBoxPainter(gl);
     CubismShaderManager_WebGL.deleteInstance();
     CubismWebGLOffscreenManager.getInstance().removeContext(gl);
@@ -95,7 +97,7 @@ export class PlayerModel extends CubismUserModel {
   readonly canvas: HTMLCanvasElement;
   readonly shaders: string;
   readonly spec: any;
-  readonly textureHandles: WebGLTexture[] = [];
+  private readonly textures: ReturnType<typeof acquireTexture>[] = [];
   textureUploadMs = 0;
   private legacy?: ReturnType<typeof createLegacyModel>;
 
@@ -185,7 +187,7 @@ export class PlayerModel extends CubismUserModel {
     this.shaders = shaders;
   }
 
-  load(moc: ArrayBuffer, textures: ImageBitmap[], physics?: ArrayBuffer, pose?: ArrayBuffer) {
+  load(moc: ArrayBuffer, textures: ImageBitmap[], physics?: ArrayBuffer, pose?: ArrayBuffer, keys: string[] = []) {
     if (this.spec.legacy) {
       this.legacy = createLegacyModel(this.gl, moc, this.spec);
       this._model = this.legacy.model as unknown as typeof this._model;
@@ -230,18 +232,9 @@ export class PlayerModel extends CubismUserModel {
     renderer.setIsPremultipliedAlpha(true);
     const textureUploadStart = performance.now();
     for (const [index, texture] of textures.entries()) {
-      const handle = gl.createTexture();
-      if (!handle) throw Error('texture-invalid');
-      this.textureHandles.push(handle);
-      gl.bindTexture(gl.TEXTURE_2D, handle);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texture);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      if (gl.getError() !== gl.NO_ERROR) throw Error('texture-invalid');
-      renderer.bindTexture(index, handle);
+      const shared = acquireTexture(gl, texture, keys[index]);
+      this.textures.push(shared);
+      renderer.bindTexture(index, shared.handle);
     }
     gl.bindTexture(gl.TEXTURE_2D, null);
     this.textureUploadMs = performance.now() - textureUploadStart;
@@ -834,7 +827,7 @@ export class PlayerModel extends CubismUserModel {
     this.disposed = true;
     this.resetMotionSync();
     this.stopMotion();
-    for (const handle of this.textureHandles) this.gl.deleteTexture(handle);
+    for (const texture of this.textures.splice(0)) texture.release();
     this.legacy?.release();
     if (this._moc && !this.getModel()) { this._moc.release(); this._moc = null; }
     this.release();

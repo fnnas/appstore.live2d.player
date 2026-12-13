@@ -142,6 +142,12 @@ try {
   assert.equal(await page.locator('#motion-sound').isChecked(), false);
   assert.equal(await page.locator('#show-motion-text').isChecked(), true);
   assert.deepEqual(errors, []);
+  await page.click('#interaction-tab');
+  await page.click('#local-lip summary');
+  await page.setInputFiles('#local-lip input', path.join(root, 'Haru/sounds/haru_Info_04.wav'));
+  await page.locator('#local-lip audio').evaluate(audio => audio.play());
+  await page.click('#local-lip summary');
+  await page.waitForFunction(() => !document.querySelector('#local-lip audio').getAttribute('src'));
   console.log('Chromium verified motion audio states, dialogue controls, diagnostics, and sound synchronization.');
 } finally {
   await browser.close();

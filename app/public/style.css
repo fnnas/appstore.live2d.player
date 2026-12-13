@@ -524,3 +524,4 @@ dialog footer { border-top: 1px solid var(--border); justify-content: end; gap: 
 #audition { width: 100%; height: 36px; }
 #audio-controls { flex-wrap: wrap; }
 #audio-delay { width: 6em; }
+#local-lip audio, #local-lip input { max-width: 100%; }

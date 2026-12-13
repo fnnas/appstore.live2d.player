@@ -1,4 +1,5 @@
 {
+  "localLip": "手元の音聲で口の動きを確認",
   "waveform": "波形と試聽",
   "audioDelay": "音聲の遲延 (ms)",
   "performanceOverlay": "性能表示",

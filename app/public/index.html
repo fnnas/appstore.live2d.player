@@ -232,6 +232,11 @@
                 <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
                 <label id="lip-control" hidden><span id="lip-control-label" data-i18n="lipSync"></span><input id="audio-lips" type="checkbox"></label>
               </div>
+              <details id="local-lip" hidden>
+                <summary data-i18n="localLip"></summary>
+                <input type="file" accept="audio/*" data-i18n-aria-label="localLip">
+                <audio controls hidden></audio>
+              </details>
               <details id="waveform" hidden>
                 <summary data-i18n="waveform"></summary>
                 <canvas id="sound-wave" width="512" height="96"></canvas>

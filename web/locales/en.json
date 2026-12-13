@@ -1,4 +1,5 @@
 {
+  "localLip": "Preview lip sync with local audio",
   "waveform": "Waveform and audition",
   "audioDelay": "Audio delay (ms)",
   "performanceOverlay": "Performance overlay",

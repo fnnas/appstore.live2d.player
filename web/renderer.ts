@@ -169,6 +169,7 @@ export class PlayerModel extends CubismUserModel {
   private breathParameter?: ReturnType<typeof id>;
   physics = true;
   pose = true;
+  localLipLevel?: number;
   lipLevel = 0;
   motionSyncConfig?: ArrayBuffer;
   motionSyncTime = -1;
@@ -756,12 +757,13 @@ export class PlayerModel extends CubismUserModel {
     const interactionValue = readParameter();
     let synchronized = false;
     try {
-      synchronized = this.motionSyncPlayback?.apply(this.motionSyncTime) ?? false;
+      if (this.localLipLevel === undefined) synchronized = this.motionSyncPlayback?.apply(this.motionSyncTime) ?? false;
     } catch {
       this.resetMotionSync();
     }
     if (!synchronized) {
-      for (const lip of this.lipIds) if (this.lipLevel > 0) model.addParameterValueById(lip, this.lipLevel);
+      const level = this.localLipLevel ?? this.lipLevel;
+      for (const lip of this.lipIds) if (level > 0) model.addParameterValueById(lip, level);
     }
     const lipValue = readParameter();
     for (const [index, value] of this.parameterEdits) model.setParameterValueByIndex(index, value);

@@ -1,6 +1,7 @@
 import { shortcuts } from './shortcuts';
 import { idleEntries } from './motion-order';
 import { PlayerModel } from './renderer';
+import { localLip } from './local-lip';
 import { waveform } from './waveform';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
@@ -62,6 +63,7 @@ export function createControls({
     observe?: (status: AudioObservation) => void;
     source?: MediaElementAudioSourceNode; analyser?: AnalyserNode; samples?: Float32Array<ArrayBuffer> };
   const sounds = new Map<PlayerModel, Sound>();
+  const localVoice = localLip(() => audioContext ??= new AudioContext(), () => setPause(true));
   const wave = waveform(() => setPause(true), seconds => {
     if (model) seekTo(seconds + model.audioDelay / 1000);
   });
@@ -602,6 +604,7 @@ export function createControls({
 
   function bind(next: PlayerModel | null, info?: any) {
     model = next;
+    localVoice.bind(next);
     wave.bind(next ? sounds.get(next) : undefined);
     display = {
       parameters: labels(info?.Parameters),
@@ -855,6 +858,7 @@ export function createControls({
     idle: (owner: PlayerModel) => prefs(owner).idle,
     tick(time: number) {
       for (const owner of sounds.keys()) syncAudio(owner);
+      localVoice.tick();
       if (!model || time - lastRefresh < 100) return;
       lastRefresh = time;
       wave.tick();

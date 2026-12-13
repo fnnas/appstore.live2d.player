@@ -163,6 +163,7 @@
   "modelBehavior": "模型의 動作 特性",
   "idleMotion": "待機 動作",
   "followGaze": "가리키는 곳 보기",
+  "flickMotion": "끌기 代身 쓸어서 動作 再生",
   "tapMotion": "눌러서 動作시킴",
   "tapDiagnostics": "마지막 누르기",
   "tapDiagnosticsIdle": "模型을 누르면 그 結果가 여기에 表示됩니다.",

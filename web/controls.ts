@@ -625,8 +625,10 @@ export function createControls({
     input('motion-volume').valueAsNumber = prefs(model).volume;
     input('audio-lips').checked = prefs(model).lips;
     input('follow').disabled = !model.hasFollow;
-    input('tap-enabled').disabled = !model.spec.hitAreas?.length ||
-      !model.spec.motions.some((group: any) => /^tap/i.test(group.name));
+    const groups = model.spec.motions;
+    input('flick-enabled').disabled = !groups.some((group: any) => /^flick/i.test(group.name));
+    input('flick-enabled').checked = model.flick;
+    input('tap-enabled').disabled = !groups.some((group: any) => /^tap/i.test(group.name));
     input('show-hitboxes').disabled = !model.hasHitboxes;
     localize(hitboxReason, model.hasHitboxes ? '' :
       msg(model.spec.hitAreas?.length ? 'hitboxNoDrawables' : 'hitboxNoAreas'));
@@ -742,6 +744,7 @@ export function createControls({
     model.follow = input('follow').checked;
     if (!model.follow) model.lookAt(0, 0);
   };
+  input('flick-enabled').onchange = () => { if (model) model.flick = input('flick-enabled').checked; };
   input('tap-enabled').onchange = () => { if (model) model.allowTap = input('tap-enabled').checked; };
   input('show-hitboxes').onchange = () => { if (model) model.showHitboxes = input('show-hitboxes').checked; };
   input('show-part-boxes').onchange = () => { if (model) model.showPartBoxes = input('show-part-boxes').checked; };

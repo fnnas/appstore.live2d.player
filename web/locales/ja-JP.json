@@ -163,6 +163,7 @@
   "modelBehavior": "模型の振舞ひ",
   "idleMotion": "待機時の動き",
   "followGaze": "指す先を見る",
+  "flickMotion": "ドラッグの代りにフリックで動かす",
   "tapMotion": "押して動かす",
   "tapDiagnostics": "直前の押下結果",
   "tapDiagnosticsIdle": "模型を押すと、其の結果が此處に出で候。",

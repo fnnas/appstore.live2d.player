@@ -1,3 +1,4 @@
+import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
 import { createControls } from './controls';
@@ -1099,7 +1100,7 @@ type Point = { x: number; y: number };
 type PartTarget = { actor: Actor; part: number };
 const pointers = new Map<number, Point>();
 let first: Point | null;
-let startedAt = 0, moved = false;
+let startedAt = 0, moved = false, pinched = false;
 let pointerSide: number | undefined;
 const comparisonSide = (event: MouseEvent) => event.clientX < canvas.getBoundingClientRect().left + canvas.clientWidth / 2 ? 0 : 1;
 const point = (event: MouseEvent): Point => {
@@ -1215,8 +1216,8 @@ canvas.addEventListener('pointerdown', event => {
     if (target && target !== selected) selectActor(target);
   }
   canvas.setPointerCapture(event.pointerId);
-  if (pointers.size === 0) { first = p; moved = false; startedAt = performance.now(); }
-  else moved = true;
+  if (pointers.size === 0) { first = p; moved = pinched = false; startedAt = performance.now(); }
+  else moved = pinched = true;
   pointers.set(event.pointerId, p);
 });
 canvas.addEventListener('pointermove', event => {
@@ -1233,6 +1234,7 @@ canvas.addEventListener('pointermove', event => {
     renderer.zoomAt(before.x, before.y, distance(other, p) / Math.max(1, distance(other, previousPoint)),
       after.x - before.x, after.y - before.y);
   } else if (moved || (first && distance(first, p) > 6)) {
+    if (renderer.flick && !pinched) { moved = true; return; }
     const origin = moved ? previousPoint : first!;
     moved = true;
     renderer.panX += p.x - origin.x; renderer.panY += p.y - origin.y;
@@ -1244,30 +1246,28 @@ function endPointer(event: PointerEvent) {
   const p = point(event);
   pointerSide = undefined;
   canvas.classList.remove('dragging');
-  if (!selected || moved || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
+  if (!selected || !first || pinched || event.type !== 'pointerup' || performance.now() - startedAt > 500) return;
   const actor = selected;
   const { model } = actor;
-  const area = model.hit(p.x, p.y);
+  const travel = distance(first, p);
+  const swipe = model.flick && travel >= 32;
+  if (!swipe && (moved || travel > 6)) return;
+  const start = swipe ? first : p;
+  const area = model.hit(start.x, start.y);
+  const direction = swipe ? flickDirection(p.x - first.x, p.y - first.y) : undefined;
+  const { group, unavailable } = gestureGroup(model.spec, area?.name, direction, model.containsPoint(start.x, start.y));
   const tap = { area: area ? `${area.name || area.id} · ${area.id}` : undefined };
-  if (!model.allowTap) {
+  if (!swipe && !model.allowTap) {
     tapDiagnostics.begin(actor, tap, msg('tapDiagnosticDisabled'));
     return;
   }
-  if (!area) {
+  if (!area && !group && !unavailable) {
     const reason = !model.spec.hitAreas.length ? 'hitboxNoAreas' :
       model.hasHitboxes ? 'tapDiagnosticMiss' : 'hitboxNoDrawables';
     tapDiagnostics.begin(actor, tap, msg(reason));
     return;
   }
-  const clean = (name: string) => name.toLowerCase().replace(/[\s_-]/g, '');
-  const target = clean(area.name);
-  const matches = (group: { name: string }) => {
-    const name = clean(group.name);
-    return name === `tap${target}` || name === `tap@${target}`;
-  };
-  const group = model.spec.motions.find(matches);
   if (!group?.entries.length) {
-    const unavailable: { name: string; errors: string[] } | undefined = model.spec.unavailableMotionGroups?.find(matches);
     const reason = unavailable?.errors.length ? () => unavailable.errors.map(code => {
       const text = explain(new RequestError(code));
       return typeof text === 'function' ? text() : text;
@@ -1275,7 +1275,7 @@ function endPointer(event: PointerEvent) {
     tapDiagnostics.begin(actor, { ...tap, group: group?.name ?? unavailable?.name }, reason);
     return;
   }
-  const previous = group.entries.some((entry: any) => entry.text) ? group.entries.indexOf(actor.motion) : -1;
+  const previous = group.entries.indexOf(actor.motion);
   const entry = group.entries[(previous + 1) % group.entries.length];
   const trace = tapDiagnostics.begin(actor, { ...tap, group: group.name, motion: entry.name });
   void playMotion(entry, actor, false, trace);

@@ -26,6 +26,7 @@ const remoteFixture = async ({ pathname, searchParams }, { head }) => {
     const { Moc, Textures } = sample.FileReferences;
     return { data: Buffer.from(JSON.stringify({
       ...sample, FileReferences: { Moc, Textures, Motions: variant === 'ungrouped' ? {} :
+        variant === 'gestures' ? { Tap: entries.voiced, 'Flick@Body': entries.voiced, FlickDown: entries.missing } :
         variant === 'at-body' ? { 'Tap@Body': entries.voiced } : { TapBody: entries[variant] } }
     })) };
   }
@@ -102,6 +103,22 @@ await withBrowserFixture(async ({ page, base, waitForModel }) => {
   await page.mouse.up();
   await expectText(summary, '点按触发已关闭。');
   assert.equal(tapRequests, beforeDisabled);
+
+  const point = await open('gestures');
+  await page.mouse.click(point.x, point.y);
+  await expectText(details, 'voiced · 已开始播放');
+  await page.locator('#flick-enabled').check();
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 85, point.y);
+  await page.mouse.up();
+  await expectText(details, 'Flick@Body');
+  await expectText(details, 'voiced · 已开始播放');
+  await page.mouse.move(point.x, point.y);
+  await page.mouse.down();
+  await page.mouse.move(point.x + 85, point.y);
+  await page.mouse.up();
+  await expectText(details, 'silent · 已开始播放');
 
   for (const [variant, locator, result] of [
     ['at-body', details, 'voiced · 已开始播放'],

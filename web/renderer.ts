@@ -125,6 +125,7 @@ export class PlayerModel extends CubismUserModel {
   opacity = 1;
   visible = true;
   allowTap = true;
+  flick = false;
   showHitboxes = false;
   showPartBoxes = false;
   selectedPart: number | null = null;

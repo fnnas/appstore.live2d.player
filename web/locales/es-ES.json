@@ -163,6 +163,7 @@
   "modelBehavior": "Comportamiento del modelo",
   "idleMotion": "Movimiento en reposo",
   "followGaze": "Seguir el puntero con la mirada",
+  "flickMotion": "Deslizar para animar en vez de mover",
   "tapMotion": "Tocar para iniciar un movimiento",
   "tapDiagnostics": "Último toque",
   "tapDiagnosticsIdle": "Toca el modelo para ver qué se activa.",

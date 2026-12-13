@@ -163,6 +163,7 @@
   "modelBehavior": "模型行为",
   "idleMotion": "空闲动作",
   "followGaze": "视线跟随",
+  "flickMotion": "滑动触发动作（替代拖曳）",
   "tapMotion": "点按触发动作",
   "tapDiagnostics": "最近一次点按",
   "tapDiagnosticsIdle": "点按模型后，这里会显示触发结果。",

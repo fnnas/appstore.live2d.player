@@ -163,6 +163,7 @@
   "modelBehavior": "Model behavior",
   "idleMotion": "Idle motion",
   "followGaze": "Follow pointer",
+  "flickMotion": "Swipe for motions instead of dragging",
   "tapMotion": "Tap to play a motion",
   "tapDiagnostics": "Last tap",
   "tapDiagnosticsIdle": "Tap the model to see what it triggers.",

@@ -163,6 +163,7 @@
   "modelBehavior": "Modellverhalten",
   "idleMotion": "Ruhebewegung",
   "followGaze": "Zeiger mit Blick verfolgen",
+  "flickMotion": "Wischen statt Verschieben",
   "tapMotion": "Bewegung durch Antippen auslösen",
   "tapDiagnostics": "Letztes Antippen",
   "tapDiagnosticsIdle": "Tippen Sie das Modell an, um das Ergebnis anzuzeigen.",

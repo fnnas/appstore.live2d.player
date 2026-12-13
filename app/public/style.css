@@ -346,6 +346,10 @@ input { accent-color: var(--accent); }
   font-weight: 650;
 }
 .items { overflow: auto; padding: 10px 12px; min-height: 0; }
+#motion-filters input, #motion-filters select { min-width: 0; flex: 1; }
+.motion-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.motion-row > div { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.motion-row > div button { width: auto; margin-inline-end: 4px; }
 .items h3 { margin: 8px 0 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .items button, #folder-list button, #model-list button {
   width: 100%;

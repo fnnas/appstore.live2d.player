@@ -1,4 +1,9 @@
 {
+  "motionPoints": "Puntos",
+  "motionFades": "Entrada/salida",
+  "motionSearch": "Nombre, grupo o diálogo",
+  "minDuration": "Duración mínima (s)",
+  "dialogue": "Diálogo",
   "playlist": "Lista de reproducción",
   "allMotions": "Todos los movimientos",
   "queueGap": "Pausa (s)",

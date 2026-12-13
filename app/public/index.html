@@ -153,6 +153,16 @@
             <button id="open-motion-file" type="button" data-i18n="openMotionFile"></button>
             <input id="motion-file" type="file" accept=".motion3.json" hidden>
           </div>
+          <div id="motion-filters" class="control-section">
+            <input type="search" id="motion-search" data-i18n-placeholder="motionSearch" data-i18n-aria-label="motionSearch">
+            <div class="control-row">
+              <select id="motion-kind" data-i18n-aria-label="motions">
+                <option value="" data-i18n="allMotions"></option><option value="audio" data-i18n="resourceAudio"></option>
+                <option value="text" data-i18n="dialogue"></option>
+              </select>
+              <input type="number" id="motion-min" min="0" step="any" data-i18n-aria-label="minDuration" data-i18n-placeholder="minDuration">
+            </div>
+          </div>
           <div id="motions" class="items"></div>
           <div id="expressions" class="items" hidden></div>
         </section>

@@ -1,3 +1,4 @@
+import { motionList } from './motion-list';
 import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
 import { flickDirection, gestureGroup } from './gestures';
@@ -220,7 +221,9 @@ function renderRoster() {
   ui<HTMLButtonElement>('append-model').disabled = cast.length >= modelLimit;
 }
 
+let clearMotionList: (() => void) | undefined;
 function selectActor(actor: Actor | null) {
+  clearMotionList?.();
   if (selected) selected.inspection.fragment.append(...ui('inspect-assets').childNodes);
   if (selected !== actor && renderer && !renderer.disposed) renderer.lookAt(renderer.panX, renderer.panY);
   selected = actor;
@@ -874,7 +877,7 @@ function button(label: Text, action: () => void) {
   return element;
 }
 function highlight(scope: string, selected?: HTMLElement) {
-  ui(scope).querySelectorAll('button').forEach(element =>
+  ui(scope).querySelectorAll(scope === 'motions' ? 'button[data-asset]' : 'button').forEach(element =>
     element.setAttribute('aria-pressed', String(element === selected)));
 }
 async function playMotion(entry: any, actor = selected, idle = false, trace?: TapProgress, queued = false) {
@@ -972,16 +975,9 @@ function drawControls(actor: Actor) {
   motions.replaceChildren();
   expressions.replaceChildren();
   if (!model.motions.length) emptyList(motions, 'noMotions');
-  for (const group of model.motions) {
-    const heading = document.createElement('h3');
-    heading.textContent = group.name;
-    motions.append(heading);
-    for (const entry of group.entries) {
-      const item = button(entry.name, () => void playMotion(entry));
-      item.dataset.asset = String(entry.asset);
-      motions.append(item);
-    }
-  }
+  clearMotionList = motionList(motions, model.motions, actor.inspection.inventory(), model.legacy,
+    (entry, signal) => buffer(actor.session, entry.asset, signal, actor.inspection),
+    entry => void playMotion(entry, actor), panelControls.revealField, explain);
   if (!model.expressions.length) emptyList(expressions, 'noExpressions');
   else {
     expressions.append(button(msg('clearExpression'), () => void setExpression()));
@@ -1501,6 +1497,7 @@ for (const [tab, other, content, alternate] of [
 ]) ui(tab).onclick = () => {
   ui(tab).setAttribute('aria-pressed', 'true');
   ui(other).setAttribute('aria-pressed', 'false');
+  ui('motion-filters').hidden = content !== 'motions';
   ui(content).hidden = false;
   ui(alternate).hidden = true;
 };

@@ -1,4 +1,9 @@
 {
+  "motionPoints": "曲线点数",
+  "motionFades": "淡入／淡出",
+  "motionSearch": "动作名、分组或台词",
+  "minDuration": "最短时长（秒）",
+  "dialogue": "台词",
   "playlist": "播放列表",
   "allMotions": "全部动作",
   "queueGap": "间隔（秒）",

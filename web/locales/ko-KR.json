@@ -1,4 +1,9 @@
 {
+  "motionPoints": "點數",
+  "motionFades": "漸入ㆍ漸出",
+  "motionSearch": "이름, 묶음, 臺詞",
+  "minDuration": "最短時間 (秒)",
+  "dialogue": "臺詞",
   "playlist": "再生目錄",
   "allMotions": "모든 動作",
   "queueGap": "間隔 (秒)",

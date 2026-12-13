@@ -1,4 +1,9 @@
 {
+  "motionPoints": "Точки",
+  "motionFades": "Нарастание и затухание",
+  "motionSearch": "Название, группа или реплика",
+  "minDuration": "От (с)",
+  "dialogue": "Реплики",
   "playlist": "Список воспроизведения",
   "allMotions": "Все движения",
   "queueGap": "Интервал (с)",

@@ -1,4 +1,9 @@
 {
+  "motionPoints": "制御點",
+  "motionFades": "フェードイン／アウト",
+  "motionSearch": "名前・組・臺詞",
+  "minDuration": "最短時間（秒）",
+  "dialogue": "臺詞",
   "playlist": "連續再生",
   "allMotions": "全ての動き",
   "queueGap": "間隔（秒）",

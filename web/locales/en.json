@@ -1,4 +1,9 @@
 {
+  "motionPoints": "Points",
+  "motionFades": "Fade in/out",
+  "motionSearch": "Name, group or dialogue",
+  "minDuration": "Minimum duration (s)",
+  "dialogue": "Dialogue",
   "playlist": "Playlist",
   "allMotions": "All motions",
   "queueGap": "Gap (s)",

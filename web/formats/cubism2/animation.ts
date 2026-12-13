@@ -41,7 +41,7 @@ export function legacyMotion(bytes: ArrayBuffer, settings: { fadeIn?: number; fa
       })
     };
   });
-  return { duration, fps, targets, curveSources,
+  return { duration, fps, targets, curveSources, fadeIn, fadeOut,
     apply(model: { setParameterValueById(id: Id, value: number, weight: number): void },
     time: number, looping: boolean) {
     const fade = (fadeIn ? easing(time / fadeIn) : 1) * (fadeOut && !looping ? easing((duration - time) / fadeOut) : 1);

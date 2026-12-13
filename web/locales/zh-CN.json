@@ -1,4 +1,7 @@
 {
+  "urlHistory": "最近打开的网址",
+  "clearHistory": "清空历史",
+  "historyFailed": "历史记录不可用",
   "reloadActor": "重新加载模型",
   "localLip": "用本地音频预览口型",
   "waveform": "波形与试听",

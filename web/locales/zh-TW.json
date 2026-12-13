@@ -1,4 +1,7 @@
 {
+  "urlHistory": "最近開啟的網址",
+  "clearHistory": "清除歷史記錄",
+  "historyFailed": "無法使用歷史記錄",
   "reloadActor": "重新載入模型",
   "localLip": "用本機音訊預覽嘴型",
   "waveform": "波形與試聽",

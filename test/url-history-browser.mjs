@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { withBrowserFixture } from './browser-fixture.mjs';
+
+await withBrowserFixture(async ({ page, base, waitForModel, errors }) => {
+  const url = 'https://models.test/Wanko/Wanko.model3.json?sample=private';
+  await page.goto(`${base}/`);
+  await page.click('#choose-url');
+  await page.fill('#model-url', url);
+  const saved = page.waitForResponse(r => r.url().endsWith('/url-history') && r.request().method() === 'POST');
+  await page.click('#submit-url');
+  await waitForModel('Wanko');
+  assert.ok((await saved).ok());
+  await page.reload();
+  await page.click('#choose-url');
+  const choice = page.locator('#history-list button:first-child');
+  await choice.waitFor();
+  assert.ok(!(await choice.innerText()).includes('private'));
+  await page.check('#allow-private');
+  await choice.click();
+  assert.equal(await page.inputValue('#model-url'), url);
+  assert.equal(await page.isChecked('#allow-private'), false);
+  await page.click('#history-list button:last-child');
+  await page.locator('#url-history').waitFor({ state: 'hidden' });
+  assert.equal(await page.inputValue('#model-url'), '');
+  await page.fill('#model-url', url);
+  await page.click('#submit-url');
+  await waitForModel('Wanko');
+  await page.click('#append-model');
+  await page.click('#url-tab');
+  await page.click('#clear-history');
+  await page.locator('#url-history').waitFor({ state: 'hidden' });
+  await page.reload();
+  const listed = page.waitForResponse(r => r.url().endsWith('/url-history'));
+  await page.click('#choose-url');
+  assert.deepEqual(await (await listed).json(), []);
+  assert.deepEqual(errors, []);
+});

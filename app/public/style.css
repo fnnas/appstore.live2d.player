@@ -527,3 +527,8 @@ dialog footer { border-top: 1px solid var(--border); justify-content: end; gap: 
 #local-lip audio, #local-lip input { max-width: 100%; }
 .stage[data-resting] #stage-tools { opacity: 0; pointer-events: none; }
 .stage[data-resting] #canvas { cursor: none; }
+
+#url-history { margin-top: 14px; }
+#url-history .control-row { justify-content: space-between; }
+#history-list > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+#history-list button:first-child { display: block; text-align: start; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

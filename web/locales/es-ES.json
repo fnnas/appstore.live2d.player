@@ -1,4 +1,7 @@
 {
+  "urlHistory": "URL recientes",
+  "clearHistory": "Borrar historial",
+  "historyFailed": "Historial no disponible",
   "reloadActor": "Recargar modelo",
   "localLip": "Probar sincronización con audio local",
   "waveform": "Forma de onda y escucha",

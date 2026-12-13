@@ -1,4 +1,7 @@
 {
+  "urlHistory": "Zuletzt geöffnete URLs",
+  "clearHistory": "Verlauf löschen",
+  "historyFailed": "Verlauf nicht verfügbar",
   "reloadActor": "Modell neu laden",
   "localLip": "Lippensynchronisation mit lokaler Audiodatei",
   "waveform": "Wellenform und Hörprobe",

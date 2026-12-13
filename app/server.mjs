@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { urlHistory } from './url-history.mjs';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { chmod, lstat } from 'node:fs/promises';
@@ -105,6 +106,7 @@ async function input(req) {
 export function createPlayerServer({
   api, files = linuxFiles(), remote = createRemoteReader(), root = publicDir, now = Date.now, cache
 } = {}) {
+  const history = urlHistory(cache?.parent);
   const sessions = new Map();
   const busy = new Map();
   const saving = new Set();
@@ -242,7 +244,7 @@ export function createPlayerServer({
     const geometryUrl = companions.length && assets[model.moc].file !== url.href ? url.href : undefined;
     if (geometryUrl) assets[model.moc].file = geometryUrl;
     const resources = new Map(assets.map(asset => [asset.id, asset]));
-    const network = { privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data), geometryUrl,
+    const network = { originalUrl: url.href, privateOrigin, manifestUrl: result.url, manifestHash: digest(result.data), geometryUrl,
       sizes: new Map(), bytes: 0, cache: newCache(), pending: new Map() };
     await network.cache.remember(manifestKey, result.data);
     if (response.destroyed) {
@@ -486,6 +488,22 @@ export function createPlayerServer({
         if (revalidate(req, res, headers, `${staticFile}:${fileRevision(stat)}`)) return;
         res.writeHead(200, { ...headers, 'content-length': Number(stat.size) });
         await pipeline(createReadStream(file), res);
+        return;
+      }
+      if (route === '/api/url-history' && req.method === 'GET') {
+        json(res, 200, await history(uid, 'list'));
+        return;
+      }
+      if (route === '/api/url-history' && req.method === 'POST') {
+        const body = await input(req);
+        if (body?.action === 'add') {
+          const session = ownSession(body.session, uid);
+          if (!session.network) throw new PlayerError('not-found', 404);
+          json(res, 200, await history(uid, 'add', session.network.originalUrl));
+        } else if (body?.action === 'remove' && typeof body.url === 'string') {
+          json(res, 200, await history(uid, 'remove', body.url));
+        } else if (body?.action === 'clear') json(res, 200, await history(uid, 'clear'));
+        else throw new PlayerError('bad-request');
         return;
       }
       if (req.method === 'GET' && route === '/api/folders') {

@@ -1,4 +1,7 @@
 {
+  "urlHistory": "최근에 연 URL",
+  "clearHistory": "履歷 지우기",
+  "historyFailed": "履歷을 리용할수 없습니다",
   "reloadActor": "模型 다시 읽기",
   "localLip": "局部音聲으로 입모양 미리보기",
   "waveform": "波形과 試聽",

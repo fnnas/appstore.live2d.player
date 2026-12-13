@@ -1,4 +1,7 @@
 {
+  "urlHistory": "最近開いたURL",
+  "clearHistory": "履歷を消去",
+  "historyFailed": "履歷を利用できません",
   "reloadActor": "モデルを再讀込み",
   "localLip": "手元の音聲で口の動きを確認",
   "waveform": "波形と試聽",

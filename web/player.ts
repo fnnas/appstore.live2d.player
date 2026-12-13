@@ -2,6 +2,7 @@ import { trackLoading, completeAsset, monitored } from './transfer';
 import { motionList } from './motion-list';
 import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
+import { createUrlHistory } from './url-history';
 import { monitor } from './performance-overlay';
 import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
@@ -42,7 +43,7 @@ function explain(error: unknown, fallback: MessageKey = 'previewFailed') {
   const detail = error instanceof RequestError ? error.detail : '';
   return detail ? () => t('errorWithDetail', { message: t(key), detail }) : msg(key);
 }
-async function api<T = any>(route: string, input?: string | RemoteSource, signal?: AbortSignal): Promise<T> {
+async function api<T = any>(route: string, input?: string | RemoteSource | Record<string, string>, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${base}/api/${route}`, input === undefined ? { signal } : {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify(typeof input === 'string' ? { path: input } : input), signal
@@ -857,6 +858,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     ui('empty').hidden = true;
     importNotice();
     selectActor(actor);
+    if (remote && !reload) void recentUrls({ action: 'add', session: id });
     if (wasEmpty) frame = requestAnimationFrame(animate);
     const missing: Text[] = [
       ...warnings.map((item: { name: string }) => item.name),
@@ -1065,6 +1067,7 @@ function selectSource(source: 'nas' | 'url', focus = false) {
   ui('url-source').hidden = !isUrl;
   ui('grant').hidden = isUrl;
   ui('submit-url').hidden = !isUrl;
+  if (isUrl) void recentUrls();
   if (isUrl && focus) ui('model-url').focus();
 }
 
@@ -1072,9 +1075,7 @@ async function folders(source: 'nas' | 'url' = 'nas') {
   selectSource(source);
   if (!browser.open) browser.showModal();
   if (source === 'url') ui('model-url').focus();
-  const urlInput = ui<HTMLInputElement>('model-url');
   const toggle = ui<HTMLInputElement>('allow-private');
-  if (!urlInput.value && desired && typeof desired.source !== 'string') urlInput.value = desired.source.url;
   toggle.checked = false;
   ui('private-option').hidden = true;
   const list = ui('folder-list'), results = ui('model-list'), message = ui('browser-message');
@@ -1563,6 +1564,12 @@ function clearUrlError() {
   urlField.removeAttribute('aria-invalid');
 }
 urlField.addEventListener('input', clearUrlError);
+const recentUrls = createUrlHistory(data => api('url-history', data), url => {
+  urlField.value = url;
+  clearUrlError();
+  ui<HTMLInputElement>('allow-private').checked = false;
+  urlField.focus();
+}, () => toast(msg('historyFailed')));
 ui<HTMLFormElement>('url-form').onsubmit = event => {
   event.preventDefault();
   const url = urlField.value.trim();

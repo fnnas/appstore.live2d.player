@@ -1,4 +1,7 @@
 {
+  "urlHistory": "Recent URLs",
+  "clearHistory": "Clear history",
+  "historyFailed": "History unavailable",
   "reloadActor": "Reload model",
   "localLip": "Preview lip sync with local audio",
   "waveform": "Waveform and audition",

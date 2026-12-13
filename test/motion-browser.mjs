@@ -7,7 +7,16 @@ await withBrowserFixture(async ({ page, base, root, modelUrl, waitForModel, erro
   await page.goto(await modelUrl('Mao'));
   await waitForModel('Mao');
   await page.locator('#controls').click();
+  await page.locator('#interaction-tab').click();
+  const order = page.locator('#idle-order');
+  await order.selectOption('1');
+  await page.waitForFunction(() => document.querySelector('#playing-name').textContent === 'sample_01');
+  await order.selectOption('sequence');
+  await page.waitForFunction(() => document.querySelector('#playing-name').textContent === 'mtn_01');
   await page.locator('#play-tab').click();
+  await page.locator('#play-speed').selectOption('2');
+  await page.locator('#playing-name').filter({ hasText: 'sample_01' }).waitFor();
+  await page.locator('#play-speed').selectOption('1');
   const definition = JSON.parse(await readFile(path.join(root, 'Mao', 'motions', 'mtn_02.motion3.json')));
   definition.UserData = [{ Time: .25, Value: 'Cue' }];
   definition.Meta.UserDataCount = 1;

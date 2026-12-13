@@ -1,5 +1,6 @@
 import { CubismFramework, LogLevel } from '@cubism/live2dcubismframework';
 import { CubismUserModel } from '@cubism/model/cubismusermodel';
+import { MotionOrder } from './motion-order';
 import { CubismMatrix44 } from '@cubism/math/cubismmatrix44';
 import { CubismEyeBlink } from '@cubism/effect/cubismeyeblink';
 import { CubismMotionQueueEntry } from '@cubism/motion/cubismmotionqueueentry';
@@ -126,6 +127,8 @@ export class PlayerModel extends CubismUserModel {
   visible = true;
   allowTap = true;
   flick = false;
+  readonly idleOrder = new MotionOrder();
+  onIdleEnd?: () => void;
   showHitboxes = false;
   showPartBoxes = false;
   selectedPart: number | null = null;
@@ -716,6 +719,7 @@ export class PlayerModel extends CubismUserModel {
         const [start, end] = track.interval;
         track.time = start + Math.max(0, track.time - end) % (end - start);
       } else if (track.time > track.duration) {
+        if (track.idle && step > 0 && !Number.isFinite(Number(this.idleOrder.mode))) this.onIdleEnd?.();
         track.time = this.loop || track.idle ? track.time % track.duration : track.duration;
       }
       if (track.legacy) track.legacy.apply(this.legacy!.model, track.time, Boolean(this.loop || track.idle || track.interval));

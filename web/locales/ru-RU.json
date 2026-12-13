@@ -1,4 +1,7 @@
 {
+  "sequence": "По порядку",
+  "random": "Случайно",
+  "shuffle": "Случайно без повторов",
   "parameterTrace": "Кривая параметра",
   "parameterMotionValue": "Движение",
   "parameterInteractionValue": "Выражение и отслеживание",

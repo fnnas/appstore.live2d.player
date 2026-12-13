@@ -1,4 +1,7 @@
 {
+  "sequence": "차례로 再生",
+  "random": "무작위로 再生",
+  "shuffle": "重複없이 무작위로 再生",
   "parameterTrace": "매개變數 曲線",
   "parameterMotionValue": "動作",
   "parameterInteractionValue": "表情 및 追跡",

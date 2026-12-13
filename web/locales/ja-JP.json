@@ -1,4 +1,7 @@
 {
+  "sequence": "順番に再生",
+  "random": "無作爲に再生",
+  "shuffle": "重複なく無作爲に再生",
   "parameterTrace": "パラメータ曲線",
   "parameterMotionValue": "動き",
   "parameterInteractionValue": "表情と追從",

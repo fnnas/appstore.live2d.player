@@ -1,4 +1,7 @@
 {
+  "sequence": "顺序播放",
+  "random": "随机播放",
+  "shuffle": "随机不重复",
   "parameterTrace": "参数曲线",
   "parameterMotionValue": "动作",
   "parameterInteractionValue": "表情与跟随",

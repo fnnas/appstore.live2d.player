@@ -1,4 +1,7 @@
 {
+  "sequence": "Der Reihe nach",
+  "random": "Zufällig",
+  "shuffle": "Zufällig ohne Wiederholung",
   "parameterTrace": "Parameterverlauf",
   "parameterMotionValue": "Bewegung",
   "parameterInteractionValue": "Ausdruck und Tracking",

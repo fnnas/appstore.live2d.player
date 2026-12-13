@@ -1,3 +1,4 @@
+import { idleEntries } from './motion-order';
 import { PlayerModel } from './renderer';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
 import { createParameterTrace } from './parameter-trace';
@@ -638,6 +639,17 @@ export function createControls({
     input('pose-enabled').disabled = !model.hasPose;
     const hasIdle = model.spec.motions.some((group: any) => /^idle$/i.test(group.name));
     input('auto-idle').disabled = !hasIdle;
+    const order = select('idle-order');
+    const entries = idleEntries(model);
+    order.hidden = entries.length < 2;
+    order.disabled = !prefs(model).idle;
+    order.querySelectorAll('[data-entry]').forEach(item => item.remove());
+    entries.forEach((entry: { name: string }, index: number) => {
+      const option = new Option(entry.name, String(index));
+      option.dataset.entry = '';
+      order.add(option);
+    });
+    order.value = model.idleOrder.mode;
     element('physics-forces').hidden = !model.hasPhysicsForces;
     element('lip-control').hidden = !model.lipIds.length && !model.hasMotionSync;
     localize(element('lip-control-label'), msg(model.hasMotionSync ? 'motionSync' : 'lipSync'));
@@ -733,9 +745,15 @@ export function createControls({
       volume: input('motion-volume').valueAsNumber, lips: input('audio-lips').checked });
     applyAudio(model);
   };
+  select('idle-order').onchange = () => {
+    if (!model) return;
+    model.idleOrder.reset(select('idle-order').value);
+    if (!model.track || model.track.idle) selectIdle();
+  };
   input('auto-idle').onchange = () => {
     if (!model) return;
     prefs(model).idle = input('auto-idle').checked;
+    select('idle-order').disabled = !prefs(model).idle;
     if (prefs(model).idle && !model.track) selectIdle();
     else if (!prefs(model).idle && model.track?.idle) stopTrack();
   };

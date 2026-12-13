@@ -1,3 +1,4 @@
+import { idleEntries } from './motion-order';
 import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
@@ -924,8 +925,13 @@ async function playMotion(entry: any, actor = selected, idle = false, trace?: Ta
 }
 function playIdle(actor = selected) {
   if (!actor || !panelControls.idle(actor.model)) return;
-  const group = actor.model.spec.motions.find((item: any) => /^idle$/i.test(item.name));
-  if (group?.entries.length) void playMotion(group.entries[0], actor, true);
+  const entries = idleEntries(actor.model);
+  if (!entries.length) return;
+  const request = actor.motionRequest + 1;
+  actor.model.onIdleEnd = () => {
+    if (request === actor.motionRequest && !actor.lease.signal.aborted) playIdle(actor);
+  };
+  void playMotion(entries[actor.model.idleOrder.next(entries.length)], actor, true);
 }
 async function setExpression(entry?: any) {
   const actor = selected;

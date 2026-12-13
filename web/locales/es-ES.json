@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Atajos de teclado",
+  "motionStart": "Inicio",
+  "motionEnd": "Fin",
+  "focusMode": "Ocultar controles",
   "motionPoints": "Puntos",
   "motionFades": "Entrada/salida",
   "motionSearch": "Nombre, grupo o diálogo",

@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Scorciatoie da tastiera",
+  "motionStart": "Inizio",
+  "motionEnd": "Fine",
+  "focusMode": "Nascondi comandi",
   "motionPoints": "Punti",
   "motionFades": "Dissolvenza in/out",
   "motionSearch": "Nome, gruppo o dialogo",

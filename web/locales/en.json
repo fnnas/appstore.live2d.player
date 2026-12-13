@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Keyboard shortcuts",
+  "motionStart": "Start of motion",
+  "motionEnd": "End of motion",
+  "focusMode": "Hide controls",
   "motionPoints": "Points",
   "motionFades": "Fade in/out",
   "motionSearch": "Name, group or dialogue",

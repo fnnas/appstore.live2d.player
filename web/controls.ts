@@ -1,3 +1,4 @@
+import { shortcuts } from './shortcuts';
 import { idleEntries } from './motion-order';
 import { PlayerModel } from './renderer';
 import { maxMotionSyncSeconds } from './formats/motionsync3/player';
@@ -792,6 +793,7 @@ export function createControls({
     button('exit-focus').hidden = !active && !document.fullscreenElement;
     if (active) button('exit-focus').focus();
   }
+  shortcuts(() => isPreviewVisible() && !model?.previewPose ? model : null, seekTo, focusView);
   button('fullscreen').onclick = () => {
     if (!document.fullscreenEnabled) focusView(true);
     else void stage.requestFullscreen().catch(() => focusView(true));

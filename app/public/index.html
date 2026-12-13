@@ -187,6 +187,7 @@
             </div>
             <div class="control-row">
               <button id="fullscreen" type="button" data-i18n="fullscreen"></button>
+              <button id="show-shortcuts" type="button" data-i18n="shortcuts"></button>
               <button id="snapshot" type="button" data-i18n="savePng"></button>
             </div>
           </div>
@@ -327,6 +328,10 @@
       </div>
     </section>
   </main>
+  <dialog id="shortcuts" aria-labelledby="shortcut-title">
+    <form method="dialog" class="section-title"><h3 id="shortcut-title" data-i18n="shortcuts"></h3><button class="close" data-i18n-aria-label="close">×</button></form>
+    <div id="shortcut-list"></div>
+  </dialog>
   <dialog id="comparison-diff" aria-labelledby="comparison-diff-title">
     <div class="browser-head">
       <strong id="comparison-diff-title" data-i18n="compareDifferences"></strong>

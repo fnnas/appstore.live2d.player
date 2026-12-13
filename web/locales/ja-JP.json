@@ -1,4 +1,8 @@
 {
+  "shortcuts": "短縮キー",
+  "motionStart": "動きの始め",
+  "motionEnd": "動きの終り",
+  "focusMode": "操作欄を隱す",
   "motionPoints": "制御點",
   "motionFades": "フェードイン／アウト",
   "motionSearch": "名前・組・臺詞",

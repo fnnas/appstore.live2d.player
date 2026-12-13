@@ -1,4 +1,8 @@
 {
+  "shortcuts": "지름鍵",
+  "motionStart": "動作 처음",
+  "motionEnd": "動作 끝",
+  "focusMode": "操縱板 감추기",
   "motionPoints": "點數",
   "motionFades": "漸入ㆍ漸出",
   "motionSearch": "이름, 묶음, 臺詞",

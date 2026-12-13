@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Tastenkürzel",
+  "motionStart": "Anfang",
+  "motionEnd": "Ende",
+  "focusMode": "Bedienelemente ausblenden",
   "motionPoints": "Punkte",
   "motionFades": "Ein-/Ausblenden",
   "motionSearch": "Name, Gruppe oder Dialog",

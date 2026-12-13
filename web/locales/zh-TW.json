@@ -1,4 +1,8 @@
 {
+  "shortcuts": "快速鍵",
+  "motionStart": "動作開頭",
+  "motionEnd": "動作末尾",
+  "focusMode": "隱藏操作介面",
   "motionPoints": "曲線點數",
   "motionFades": "淡入／淡出",
   "motionSearch": "動作名稱、群組或臺詞",

@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Горячие клавиши",
+  "motionStart": "Начало",
+  "motionEnd": "Конец",
+  "focusMode": "Скрыть управление",
   "motionPoints": "Точки",
   "motionFades": "Нарастание и затухание",
   "motionSearch": "Название, группа или реплика",

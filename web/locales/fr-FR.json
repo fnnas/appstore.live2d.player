@@ -1,4 +1,8 @@
 {
+  "shortcuts": "Raccourcis clavier",
+  "motionStart": "Début",
+  "motionEnd": "Fin",
+  "focusMode": "Masquer les commandes",
   "motionPoints": "Points",
   "motionFades": "Fondu entrant/sortant",
   "motionSearch": "Nom, groupe ou réplique",

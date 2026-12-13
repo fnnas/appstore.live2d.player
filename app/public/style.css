@@ -350,6 +350,9 @@ input { accent-color: var(--accent); }
 .motion-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .motion-row > div { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .motion-row > div button { width: auto; margin-inline-end: 4px; }
+#shortcuts { padding: 16px; max-height: 85dvh; overflow: auto; }
+#shortcut-list > div { display: flex; justify-content: space-between; gap: 18px; padding-block: 5px; }
+#shortcut-list kbd { background: var(--field); padding: 2px 6px; border-radius: 4px; }
 .items h3 { margin: 8px 0 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .items button, #folder-list button, #model-list button {
   width: 100%;

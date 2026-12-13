@@ -87,6 +87,7 @@ const vertexBounds = (model: any, transparent: ReadonlySet<number>) => {
 };
 
 export class PlayerModel extends CubismUserModel {
+  static renderScale = 1;
   static discardContext(gl: WebGL2RenderingContext) {
     discardTextures(gl);
     releasePartBoxPainter(gl);
@@ -546,7 +547,7 @@ export class PlayerModel extends CubismUserModel {
 
   resize() {
     const { canvas } = this;
-    const size = Math.min(window.devicePixelRatio || 1, 2, this.maxRenderSize /
+    const size = Math.min(Math.min(window.devicePixelRatio || 1, 2) * PlayerModel.renderScale, this.maxRenderSize /
       Math.max(1, canvas.clientWidth, canvas.clientHeight));
     const width = Math.max(1, Math.round(canvas.clientWidth * size));
     const height = Math.max(1, Math.round(canvas.clientHeight * size));

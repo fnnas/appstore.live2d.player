@@ -300,6 +300,15 @@
               <textarea id="model-check-copy-text" rows="5" data-i18n-aria-label="copyModelCheck" readonly hidden></textarea>
             </div>
           </div>
+          <details class="control-section" id="quality">
+            <summary data-i18n="renderQuality"></summary>
+            <label>FPS<select id="fps-limit"><option value="0" data-i18n="physicsDefault"></option>
+              <option>15</option><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option>
+            </select></label>
+            <label><span data-i18n="renderScale"></span><select id="render-scale">
+              <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option>
+            </select></label>
+          </details>
           <details class="control-section" id="load-diagnostics" open>
             <summary data-i18n="loadDiagnostics"></summary>
             <div id="load-metrics" class="diagnostic-metrics"></div>

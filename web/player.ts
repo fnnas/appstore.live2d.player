@@ -397,15 +397,29 @@ function importNotice(text?: Text, authorization = false) {
   ui('fix-access').hidden = !authorization;
   ui('pick-access').hidden = !authorization;
 }
+let renderInterval = 0, deadline = 0;
+ui<HTMLSelectElement>('fps-limit').onchange = event => {
+  const rate = Number((event.target as HTMLSelectElement).value);
+  renderInterval = rate ? 1000 / rate : 0;
+  deadline = 0;
+};
+ui<HTMLSelectElement>('render-scale').onchange = event => {
+  PlayerModel.renderScale = Number((event.target as HTMLSelectElement).value);
+};
 function animate(time: number) {
   if (!renderer) return;
   try {
-    if (projectDocumentOpen) {
-      previous = 0;
+    if (projectDocumentOpen || document.hidden) {
+      previous = deadline = 0;
       frame = requestAnimationFrame(animate);
       return;
     }
-    paintScene(previous ? Math.min((time - previous) / 1000, .05) : 1 / 60);
+    if (renderInterval && previous && time + 0.5 < deadline) {
+      frame = requestAnimationFrame(animate);
+      return;
+    }
+    deadline = (deadline && time - deadline < renderInterval ? deadline : time) + renderInterval;
+    paintScene(previous ? Math.min(time - previous, Math.max(50, renderInterval + 20)) / 1000 : 1 / 60);
     if (!document.hidden) {
       for (const actor of cast) {
         if (timelineOwner !== actor.model) playlist.tick(actor, time);

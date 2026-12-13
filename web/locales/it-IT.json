@@ -1,4 +1,6 @@
 {
+  "renderQuality": "Qualità di rendering",
+  "renderScale": "Risoluzione",
   "nextFade": "Dissolvenza dal prossimo movimento (s)",
   "gestureOrder": "Ordine dei gesti",
   "withoutAudio": "Senza audio",

@@ -1,4 +1,6 @@
 {
+  "renderQuality": "Darstellungsqualität",
+  "renderScale": "Auflösung",
   "nextFade": "Überblendung ab nächster Bewegung (s)",
   "gestureOrder": "Gestenfolge",
   "withoutAudio": "Ohne Ton",

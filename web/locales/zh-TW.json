@@ -1,4 +1,6 @@
 {
+  "renderQuality": "算繪品質",
+  "renderScale": "算繪解析度",
   "nextFade": "下個動作起淡入淡出（秒）",
   "gestureOrder": "手勢動作順序",
   "withoutAudio": "無音訊",

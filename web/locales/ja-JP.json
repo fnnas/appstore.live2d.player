@@ -1,4 +1,6 @@
 {
+  "renderQuality": "描畫品質",
+  "renderScale": "解像度",
   "nextFade": "次のモーションからのフェード秒數",
   "gestureOrder": "ジェスチャーの再生順",
   "withoutAudio": "音聲なし",

@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "性能浮窗",
   "renderQuality": "渲染质量",
   "renderScale": "渲染分辨率",
   "nextFade": "下个动作起淡入淡出（秒）",

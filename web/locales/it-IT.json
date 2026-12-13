@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "Monitor prestazioni",
   "renderQuality": "Qualità di rendering",
   "renderScale": "Risoluzione",
   "nextFade": "Dissolvenza dal prossimo movimento (s)",

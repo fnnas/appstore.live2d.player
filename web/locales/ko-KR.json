@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "性能表示",
   "renderQuality": "描畵品質",
   "renderScale": "解像度",
   "nextFade": "다음 動作부터 淡入·淡出時間(秒)",

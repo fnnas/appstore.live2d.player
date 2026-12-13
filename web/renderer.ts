@@ -98,6 +98,7 @@ export class PlayerModel extends CubismUserModel {
   readonly canvas: HTMLCanvasElement;
   readonly shaders: string;
   readonly spec: any;
+  get textureUsage() { return this.textures; }
   private readonly textures: ReturnType<typeof acquireTexture>[] = [];
   textureUploadMs = 0;
   private legacy?: ReturnType<typeof createLegacyModel>;

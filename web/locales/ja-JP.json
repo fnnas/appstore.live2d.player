@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "性能表示",
   "renderQuality": "描畫品質",
   "renderScale": "解像度",
   "nextFade": "次のモーションからのフェード秒數",

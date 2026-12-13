@@ -27,6 +27,7 @@
     </header>
     <div class="content">
       <section id="stage" class="stage" data-i18n-aria-label="preview">
+        <div id="perf-overlay" hidden></div>
         <canvas id="canvas" tabindex="0" data-i18n-aria-label="canvasHelp"></canvas>
         <canvas id="hitbox-overlay" aria-hidden="true" hidden></canvas>
         <canvas id="comparison-canvas" aria-hidden="true" hidden></canvas>
@@ -302,6 +303,7 @@
           </div>
           <details class="control-section" id="quality">
             <summary data-i18n="renderQuality"></summary>
+            <label><span data-i18n="performanceOverlay"></span><input id="perf-enabled" type="checkbox" role="switch"></label>
             <label>FPS<select id="fps-limit"><option value="0" data-i18n="physicsDefault"></option>
               <option>15</option><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option>
             </select></label>

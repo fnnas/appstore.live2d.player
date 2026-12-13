@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "Indicateurs de performance",
   "renderQuality": "Qualité de rendu",
   "renderScale": "Résolution",
   "nextFade": "Fondu dès le prochain mouvement (s)",

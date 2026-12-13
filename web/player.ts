@@ -2,6 +2,7 @@ import { trackLoading, completeAsset, monitored } from './transfer';
 import { motionList } from './motion-list';
 import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
+import { monitor } from './performance-overlay';
 import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
@@ -353,6 +354,7 @@ function setPanel(open: boolean) {
 function stop() {
   clearStageProject();
   cancelAnimationFrame(frame);
+  monitor.reset();
   previous = 0;
   pointers.clear();
   pointerSide = undefined;
@@ -419,7 +421,9 @@ function animate(time: number) {
       return;
     }
     deadline = (deadline && time - deadline < renderInterval ? deadline : time) + renderInterval;
+    const started = monitor.enabled ? performance.now() : 0;
     paintScene(previous ? Math.min(time - previous, Math.max(50, renderInterval + 20)) / 1000 : 1 / 60);
+    if (started) monitor.sample(time, performance.now() - started, cast);
     if (!document.hidden) {
       for (const actor of cast) {
         if (timelineOwner !== actor.model) playlist.tick(actor, time);

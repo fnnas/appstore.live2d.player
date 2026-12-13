@@ -1,3 +1,5 @@
+import { rgbaTextureBytes } from './model-statistics/count.mjs';
+
 type Texture = { handle: WebGLTexture; users: number };
 const pools = new WeakMap<WebGL2RenderingContext, Map<string, Texture>>();
 
@@ -32,6 +34,7 @@ export function acquireTexture(gl: WebGL2RenderingContext, texture: ImageBitmap,
   shared.users++;
   return {
     handle: shared.handle,
+    bytes: rgbaTextureBytes(texture),
     release() {
       if (--shared.users) return;
       if (key) pool.delete(key);

@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "Leistungsanzeige",
   "renderQuality": "Darstellungsqualität",
   "renderScale": "Auflösung",
   "nextFade": "Überblendung ab nächster Bewegung (s)",

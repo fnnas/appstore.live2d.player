@@ -513,3 +513,10 @@ dialog footer { border-top: 1px solid var(--border); justify-content: end; gap: 
   #scene-dock { gap: 5px; }
   .scene-actions { justify-content: end; flex: 1 1 auto; }
 }
+
+#perf-overlay {
+  position: absolute; z-index: 3; top: 12px; left: 12px; max-width: calc(100% - 24px);
+  background: #101723d9; color: white; padding: 6px 10px; border-radius: 6px;
+  pointer-events: none; white-space: pre-line; font: 12px/1.5 monospace;
+}
+.workspace[data-project-view] #perf-overlay { display: none; }

@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "Performance overlay",
   "renderQuality": "Rendering quality",
   "renderScale": "Resolution",
   "nextFade": "Fade in/out from next motion (s)",

@@ -1,4 +1,5 @@
 {
+  "performanceOverlay": "效能浮窗",
   "renderQuality": "算繪品質",
   "renderScale": "算繪解析度",
   "nextFade": "下個動作起淡入淡出（秒）",

@@ -15,6 +15,10 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, errors }) => {
       return c.width === Math.round(c.clientWidth * Math.min(devicePixelRatio, 2) * scale);
     }, scale);
   }
+  await page.check('#perf-enabled');
+  await page.locator('#perf-overlay').filter({ hasText: /FPS.*MiB/s }).waitFor();
+  await page.uncheck('#perf-enabled');
+  assert.ok(await page.isHidden('#perf-overlay'));
   await page.selectOption('#fps-limit', '0');
   assert.deepEqual(errors, []);
 });

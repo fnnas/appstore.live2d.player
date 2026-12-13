@@ -1,3 +1,4 @@
+import { trackLoading, completeAsset, monitored } from './transfer';
 import { motionList } from './motion-list';
 import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
@@ -438,7 +439,7 @@ function showDiagnostics(actor: Actor) {
 async function resource(id: string, asset: number, signal: AbortSignal, cacheKey?: string) {
   const response = cacheKey
     ? await fetchCachedAsset(`${base}/api/asset/${cacheKey}`, id, signal)
-    : await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal });
+    : monitored(await fetch(`${base}/api/preview/${id}/asset/${asset}`, { signal }), signal);
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new RequestError(error.error ?? (response.status === 404 ? 'missing-file' : 'internal'), error.detail);
@@ -450,7 +451,14 @@ async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
   inspect.update(asset, 'resourceLoading');
   const start = performance.now();
   try {
-    const data = await read(await resource(id, asset, signal, inspect.cacheKey(asset)));
+    const request = async () => read(await resource(id, asset, signal, inspect.cacheKey(asset)));
+    const data = await request().catch(async error => {
+      if (signal.aborted || !(error instanceof TypeError || (error instanceof RequestError &&
+          ['busy', 'remote-fetch', 'remote-timeout'].includes(error.message)))) throw error;
+      await new Promise(resolve => setTimeout(resolve, 400));
+      signal.throwIfAborted();
+      return request();
+    });
     const bytes = data instanceof Blob ? data.size : data instanceof ArrayBuffer ? data.byteLength : undefined;
     inspect.record(asset, { bytes, request: performance.now() - start });
     inspect.update(asset, 'resourceLoaded');
@@ -458,6 +466,8 @@ async function loadAsset<T>(id: string, asset: number, signal: AbortSignal,
   } catch (error) {
     if (!signal.aborted) inspect.update(asset, undefined, error instanceof RequestError ? error.message : 'internal');
     throw error;
+  } finally {
+    completeAsset(signal);
   }
 }
 function refreshAudioStatus(actor: Actor) {
@@ -549,6 +559,9 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
   let next: PlayerModel | undefined;
   const bitmaps: ImageBitmap[] = [];
   const textureKeys: string[] = [];
+  const total = 1 + model.textures.length + [model.physics, model.pose, model.displayInfo, model.motionSync,
+    model.userData].filter(asset => asset != null).length;
+  const finish = trackLoading(signal, total, ui(cast.length || projectDocumentOpen ? 'import-message' : 'empty-message'));
   try {
     const diagnostics = measurePreview(start, performance.now() - start);
     const inspection = inspectResources(assets ?? [], code => {
@@ -656,6 +669,7 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     next?.dispose();
     throw error;
   } finally {
+    finish();
     bitmaps.forEach(bitmap => bitmap.close());
   }
 }

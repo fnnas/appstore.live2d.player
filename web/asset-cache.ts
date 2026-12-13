@@ -1,3 +1,5 @@
+import { monitored } from './transfer';
+
 const limitKey = 'live2d-player.cacheMiB';
 const mib = 1024 * 1024;
 let maxBytes = 128 * mib;
@@ -88,7 +90,7 @@ export async function fetchCachedAsset(url: string, lease: string, signal: Abort
   const headers = new Headers({ 'x-live2d-preview': lease });
   if (cached) headers.set('if-none-match', cached.etag);
   const options: RequestInit = { signal, headers, cache: 'no-store' };
-  const response = await fetch(url, options);
+  const response = monitored(await fetch(url, options), signal);
 
   requests++;
   if (db && cached && response.status === 304) {

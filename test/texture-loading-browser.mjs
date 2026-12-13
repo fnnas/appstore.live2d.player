@@ -24,11 +24,24 @@ async function remoteFixture(url) {
   return { data: image };
 }
 await withBrowserFixture(async ({ page, base, waitForModel, errors }) => {
+  await page.addInitScript(() => {
+    const request = window.fetch;
+    window.retries = 0;
+    window.fetch = async (url, options) => {
+      if (String(url).includes('/api/asset/') && !window.retries) {
+        window.retries++;
+        throw new TypeError('temporary interruption');
+      }
+      return request(url, options);
+    };
+  });
   await page.goto(`${base}/`);
   await page.locator('#choose-url').click();
   await page.locator('#model-url').fill('https://models.test/Wanko/Wanko.model3.json');
   await page.locator('#submit-url').click();
+  await page.locator('#empty-message').filter({ hasText: 'MiB/s' }).waitFor();
   await waitForModel('Wanko');
+  assert.equal(await page.evaluate(() => window.retries), 1);
   assert.equal(peak, 2);
   assert.equal(completed.length, 3);
   assert.equal(completed[0], '/Wanko/1.png');

@@ -92,3 +92,9 @@
 从网址打开模型，确认画面和待机动作正常。手动播放 `GLASS_Off`，检查动作可用，资源检查应报告无效的音频引用 `test`，不应请求该占位文件。
 
 [209_2 模型](https://github.com/Eikanya/Live2d-model/raw/refs/heads/master/%E6%88%98%E8%88%B0%E5%B0%91%E5%A5%B3/209_2/model.model.json)
+
+### 约克城 II · 超大外围网格
+
+从网址打开模型，默认取景应按导出画布展示角色。放大或拖动后点击「适应窗口」，应回到相同取景。
+
+[约克城 II 模型](https://github.com/Eikanya/Live2d-model/raw/refs/heads/master/%E7%A2%A7%E8%93%9D%E8%88%AA%E7%BA%BF%20Azue%20Lane/Azue%20Lane(JP)/yuekechengII_3/yuekechengII_3.model3.json)

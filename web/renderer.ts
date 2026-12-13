@@ -1,5 +1,6 @@
 import { CubismFramework, LogLevel } from '@cubism/live2dcubismframework';
 import { CubismUserModel } from '@cubism/model/cubismusermodel';
+import { fitBounds } from './fit-bounds.mjs';
 import { acquireTexture, discardTextures } from './texture-pool';
 import { MotionOrder } from './motion-order';
 import { CubismMatrix44 } from '@cubism/math/cubismmatrix44';
@@ -76,12 +77,14 @@ const vertexBounds = (model: any, transparent: ReadonlySet<number>) => {
         model.getDrawableOpacity(drawable) <= 0) continue;
     const vertices = model.getDrawableVertices(drawable);
     for (let i = 0; i < vertices.length; i += 2) {
+      if (!Number.isFinite(vertices[i]) || !Number.isFinite(vertices[i + 1])) continue;
       left = Math.min(left, vertices[i]); right = Math.max(right, vertices[i]);
       bottom = Math.min(bottom, vertices[i + 1]); top = Math.max(top, vertices[i + 1]);
     }
   }
   if (right > left && top > bottom) {
-    return { x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom };
+    return fitBounds({ x: (left + right) / 2, y: (bottom + top) / 2, width: right - left, height: top - bottom },
+      model.getModel?.()?.canvasinfo);
   }
   return { x: 0, y: 0, width: model.getCanvasWidth(), height: model.getCanvasHeight() };
 };

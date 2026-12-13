@@ -1,4 +1,8 @@
 {
+  "assetCache": "Browser-Cache",
+  "cacheHits": "Treffer",
+  "clearCurrent": "Modell leeren",
+  "clearAllCache": "Player-Cache leeren",
   "shortcuts": "Tastenkürzel",
   "motionStart": "Anfang",
   "motionEnd": "Ende",

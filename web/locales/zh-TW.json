@@ -1,4 +1,8 @@
 {
+  "assetCache": "瀏覽器快取",
+  "cacheHits": "本頁命中率",
+  "clearCurrent": "清除目前模型",
+  "clearAllCache": "清除播放器快取",
   "shortcuts": "快速鍵",
   "motionStart": "動作開頭",
   "motionEnd": "動作末尾",

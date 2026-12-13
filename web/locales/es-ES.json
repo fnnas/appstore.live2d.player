@@ -1,4 +1,8 @@
 {
+  "assetCache": "Caché del navegador",
+  "cacheHits": "Aciertos",
+  "clearCurrent": "Borrar caché del modelo",
+  "clearAllCache": "Vaciar caché del reproductor",
   "shortcuts": "Atajos de teclado",
   "motionStart": "Inicio",
   "motionEnd": "Fin",

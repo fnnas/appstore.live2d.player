@@ -73,6 +73,14 @@ await withBrowserFixture(async ({ browser, auth, modelUrl, textureDeliveries }) 
     assert.ok(retained.usage.find(entry => entry.url === original.path)?.lastUsed > 2);
     assert.ok(retained.keys.includes(original.path));
     assert.ok(!retained.keys.includes('eviction-fixture'));
+    await cachePage.locator('#controls').click();
+    await cachePage.locator('#inspect-tab').click();
+    await cachePage.locator('#asset-cache summary').click();
+    await cachePage.locator('#cache-limit').selectOption('32 MiB');
+    await cachePage.locator('#cache-model').click();
+    await cachePage.locator('#cache-all').click();
+    await cachePage.locator('#cache-usage').filter({ hasText: /^0.00 MiB/ }).waitFor();
+    assert.equal(await cachePage.evaluate(() => localStorage.getItem('live2d-player.cacheMiB')), '32');
   } finally {
     await cachePage.close();
   }

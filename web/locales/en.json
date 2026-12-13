@@ -1,4 +1,8 @@
 {
+  "assetCache": "Browser cache",
+  "cacheHits": "Hits",
+  "clearCurrent": "Clear model cache",
+  "clearAllCache": "Clear player cache",
   "shortcuts": "Keyboard shortcuts",
   "motionStart": "Start of motion",
   "motionEnd": "End of motion",

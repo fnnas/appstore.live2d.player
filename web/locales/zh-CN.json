@@ -1,4 +1,8 @@
 {
+  "assetCache": "浏览器缓存",
+  "cacheHits": "本页命中率",
+  "clearCurrent": "清理当前模型",
+  "clearAllCache": "清理播放器缓存",
   "shortcuts": "快捷键",
   "motionStart": "动作开头",
   "motionEnd": "动作末尾",

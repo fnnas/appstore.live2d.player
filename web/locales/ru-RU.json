@@ -1,4 +1,8 @@
 {
+  "assetCache": "Кеш браузера",
+  "cacheHits": "Попадания",
+  "clearCurrent": "Очистить для модели",
+  "clearAllCache": "Очистить кеш плеера",
   "shortcuts": "Горячие клавиши",
   "motionStart": "Начало",
   "motionEnd": "Конец",

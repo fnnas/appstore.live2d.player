@@ -1,4 +1,14 @@
-const maxBytes = 128 * 1024 * 1024;
+const limitKey = 'live2d-player.cacheMiB';
+const mib = 1024 * 1024;
+let maxBytes = 128 * mib;
+let hits = 0, requests = 0;
+function applyLimit(value: number) {
+  maxBytes = ([32, 64, 128, 256, 512].includes(value) ? value : 128) * mib;
+}
+try { applyLimit(Number(localStorage.getItem(limitKey))); } catch {}
+window.addEventListener('storage', event => {
+  if (event.key === limitKey) applyLimit(Number(event.newValue));
+});
 const maxEntries = 512;
 
 type Asset = { url: string; etag: string; body: Blob };
@@ -80,7 +90,9 @@ export async function fetchCachedAsset(url: string, lease: string, signal: Abort
   const options: RequestInit = { signal, headers, cache: 'no-store' };
   const response = await fetch(url, options);
 
+  requests++;
   if (db && cached && response.status === 304) {
+    hits++;
     // A current, authorized preview must validate the resource before we can read its cached body.
     await markUsed(db, cached, false).catch(() => {});
     signal.throwIfAborted();
@@ -95,4 +107,34 @@ export async function fetchCachedAsset(url: string, lease: string, signal: Abort
   if (body.size <= maxBytes) await markUsed(db, { url, etag, body }, true).catch(() => {});
   signal.throwIfAborted();
   return new Response(body, { headers: { etag } });
+}
+
+export async function cacheUsage(clear?: Set<string> | 'all' | 'trim', limit?: number) {
+  if (limit) {
+    applyLimit(limit);
+    try { localStorage.setItem(limitKey, String(limit)); } catch {}
+  }
+  const db = await database();
+  if (!db) return;
+  return new Promise<{ bytes: number; limit: number; rate: string }>((resolve, reject) => {
+    const tx = db.transaction(['usage', 'assets'], clear ? 'readwrite' : 'readonly');
+    const usage = tx.objectStore('usage');
+    const assets = tx.objectStore('assets');
+    const request = usage.getAll();
+    let bytes = 0;
+    request.onsuccess = () => {
+      const list: Usage[] = request.result;
+      if (clear === 'all') { assets.clear(); usage.clear(); return; }
+      bytes = list.reduce((sum, entry) => sum + entry.bytes, 0);
+      if (!clear) return;
+      for (const item of list.sort((a, b) => a.lastUsed - b.lastUsed)) {
+        if (clear === 'trim' ? bytes <= maxBytes : !clear.has(item.url)) continue;
+        usage.delete(item.url);
+        assets.delete(item.url);
+        bytes -= item.bytes;
+      }
+    };
+    tx.onabort = () => reject(tx.error);
+    tx.oncomplete = () => resolve({ bytes, limit: maxBytes / mib, rate: requests ? `${Math.round(hits / requests * 100)}%` : '—' });
+  });
 }

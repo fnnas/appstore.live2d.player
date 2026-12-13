@@ -1,4 +1,8 @@
 {
+  "assetCache": "Cache del browser",
+  "cacheHits": "Riscontri",
+  "clearCurrent": "Svuota per il modello",
+  "clearAllCache": "Svuota cache del lettore",
   "shortcuts": "Scorciatoie da tastiera",
   "motionStart": "Inizio",
   "motionEnd": "Fine",

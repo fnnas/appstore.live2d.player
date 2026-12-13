@@ -14,6 +14,7 @@ import { countModelStatistics } from './model-statistics/count.mjs';
 import { createModelStatistics } from './model-statistics/view';
 import { createTapDiagnostics, type TapProgress } from './tap-diagnostics';
 import { createAtlas } from './atlas';
+import { cachePanel } from './cache-panel';
 import { fetchCachedAsset } from './asset-cache';
 import { loadCubism2 } from './formats/cubism2/runtime';
 import { projectFormat } from '../app/formats/project/format.mjs';
@@ -117,6 +118,8 @@ const modelCheck = createModelCheck<Actor>(actor => {
     open: (asset, signal) => resource(session, asset.id, signal, inspection.cacheKey(asset.id))
   };
 }, toast);
+cachePanel(() => new Set(selected?.inspection.inventory().filter(asset => asset.cacheKey)
+  .map(asset => `${base}/api/asset/${asset.cacheKey}`)));
 const playlist = createPlaylist<Actor>((entry, actor) => playMotion(entry, actor, false, undefined, true), playIdle);
 const panelControls = createControls({
   stage: ui('stage'), canvas, toast,

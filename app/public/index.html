@@ -302,6 +302,19 @@
             <summary data-i18n="modelStatistics"></summary>
             <div id="model-statistics-content"></div>
           </details>
+          <details class="control-section" id="asset-cache">
+            <summary data-i18n="assetCache"></summary>
+            <div class="control-row">
+              <output id="cache-usage"></output>
+              <select id="cache-limit" data-i18n-aria-label="assetCache">
+                <option>32 MiB</option><option>64 MiB</option><option>128 MiB</option><option>256 MiB</option><option>512 MiB</option>
+              </select>
+            </div>
+            <div class="control-row">
+              <button id="cache-model" data-i18n="clearCurrent"></button>
+              <button id="cache-all" data-i18n="clearAllCache"></button>
+            </div>
+          </details>
           <div id="inspect-hitboxes" class="control-section"></div>
           <div id="inspect-assets" class="items"></div>
         </section>

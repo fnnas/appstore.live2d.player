@@ -1,4 +1,8 @@
 {
+  "assetCache": "ブラウザのキャッシュ",
+  "cacheHits": "再利用率",
+  "clearCurrent": "此の模型分を消す",
+  "clearAllCache": "全てのキャッシュを消す",
   "shortcuts": "短縮キー",
   "motionStart": "動きの始め",
   "motionEnd": "動きの終り",

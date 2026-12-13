@@ -1,4 +1,8 @@
 {
+  "assetCache": "Cache du navigateur",
+  "cacheHits": "Accès en cache",
+  "clearCurrent": "Vider pour ce modèle",
+  "clearAllCache": "Vider le cache du lecteur",
   "shortcuts": "Raccourcis clavier",
   "motionStart": "Début",
   "motionEnd": "Fin",

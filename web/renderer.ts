@@ -128,6 +128,7 @@ export class PlayerModel extends CubismUserModel {
   opacity = 1;
   visible = true;
   allowTap = true;
+  fadeSeconds?: number;
   flick = false;
   gestureMode = 'sequence';
   readonly gestureOrders = new Map<string, MotionOrder>();
@@ -266,6 +267,8 @@ export class PlayerModel extends CubismUserModel {
   }
 
   motion(buffer: ArrayBuffer, entry: any, idle: boolean) {
+    const fade = this.fadeSeconds;
+    if (fade !== undefined) entry = { ...entry, fadeIn: fade, fadeOut: fade };
     if (this.legacy) {
       const legacy = legacyMotion(buffer, entry);
       this.stopMotion();
@@ -279,6 +282,13 @@ export class PlayerModel extends CubismUserModel {
     if (!motion) throw Error('motion-invalid');
     if (entry.fadeIn !== undefined) motion.setFadeInTime(entry.fadeIn);
     if (entry.fadeOut !== undefined) motion.setFadeOutTime(entry.fadeOut);
+    if (fade !== undefined) {
+      for (const curve of definition.Curves) {
+        if (curve.Target !== 'Parameter' || (curve.FadeInTime == null && curve.FadeOutTime == null)) continue;
+        motion.setParameterFadeInTime(id(curve.Id), fade);
+        motion.setParameterFadeOutTime(id(curve.Id), fade);
+      }
+    }
     motion.setEffectIds(this.spec.eyes.map(id), this.spec.lips.map(id));
     const duration = motion.getLoopDuration();
     if (!Number.isFinite(duration) || duration <= 0) {

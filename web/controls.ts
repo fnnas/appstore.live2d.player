@@ -614,6 +614,7 @@ export function createControls({
       return;
     }
     input('loop').checked = model.loop;
+    input('motion-fade').value = String(model.fadeSeconds ?? '');
     select('play-speed').value = String(model.speed).replace(/^0\./, '.');
     input('follow').checked = model.follow;
     input('tap-enabled').checked = model.allowTap;
@@ -737,6 +738,12 @@ export function createControls({
   };
   button('clear-range').onclick = () => { model?.clearInterval(); transport(); };
   input('loop').onchange = () => model?.setLoop(input('loop').checked);
+  input('motion-fade').onchange = () => {
+    if (!model) return;
+    const field = input('motion-fade');
+    model.fadeSeconds = field.value ? Math.max(0, Math.min(60, field.valueAsNumber)) : undefined;
+    field.value = String(model.fadeSeconds ?? '');
+  };
   select('play-speed').onchange = () => {
     if (!model) return;
     model.speed = Number(select('play-speed').value);

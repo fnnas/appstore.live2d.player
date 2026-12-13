@@ -1,4 +1,5 @@
 {
+  "nextFade": "Fundido desde el próximo movimiento (s)",
   "gestureOrder": "Orden de gestos",
   "withoutAudio": "Sin audio",
   "withoutDialogue": "Sin diálogo",

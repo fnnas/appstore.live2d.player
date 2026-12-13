@@ -1,4 +1,5 @@
 {
+  "nextFade": "Fade in/out from next motion (s)",
   "gestureOrder": "Gesture order",
   "withoutAudio": "Without audio",
   "withoutDialogue": "Without dialogue",

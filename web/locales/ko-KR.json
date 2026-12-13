@@ -1,4 +1,5 @@
 {
+  "nextFade": "다음 動作부터 淡入·淡出時間(秒)",
   "gestureOrder": "手勢再生順序",
   "withoutAudio": "音聲 없음",
   "withoutDialogue": "臺詞 없음",

@@ -1,4 +1,5 @@
 {
+  "nextFade": "Überblendung ab nächster Bewegung (s)",
   "gestureOrder": "Gestenfolge",
   "withoutAudio": "Ohne Ton",
   "withoutDialogue": "Ohne Dialog",

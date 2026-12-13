@@ -1,4 +1,5 @@
 {
+  "nextFade": "次のモーションからのフェード秒數",
   "gestureOrder": "ジェスチャーの再生順",
   "withoutAudio": "音聲なし",
   "withoutDialogue": "臺詞なし",

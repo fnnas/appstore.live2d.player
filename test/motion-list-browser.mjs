@@ -6,6 +6,14 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, errors }) => {
   await waitForModel('Mao');
   await page.locator('#controls').click();
   await page.locator('#play-tab').click();
+  await page.locator('#precise-playback summary').click();
+  const fade = page.locator('#motion-fade');
+  for (const [value, expected] of [['-1', '0'], ['70', '60'], ['', ''], ['0.25', '0.25']]) {
+    await fade.fill(value);
+    await fade.blur();
+    assert.equal(await fade.inputValue(), expected);
+  }
+  await page.locator('#precise-playback summary').click();
   await page.locator('#motion-search').fill('mtn_02');
   const row = page.locator('.motion-row:visible');
   assert.equal(await row.count(), 1);

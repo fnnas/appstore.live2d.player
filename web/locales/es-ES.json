@@ -1,4 +1,5 @@
 {
+  "reloadActor": "Recargar modelo",
   "localLip": "Probar sincronización con audio local",
   "waveform": "Forma de onda y escucha",
   "audioDelay": "Retardo de audio (ms)",

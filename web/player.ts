@@ -711,7 +711,7 @@ async function prepareCompanion(models: string[], mode: OpenMode, signal: AbortS
   if (sceneLimitError) throw sceneLimitError;
 }
 
-async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace') {
+async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'replace', reload?: Actor) {
   const remote = typeof file !== 'string';
   const filename = remote ? projectFilename(file.url) : file.split('/').at(-1) ?? '';
   const format = projectFormat(filename);
@@ -721,8 +721,8 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     importNotice(msg('error.scene-full'));
     return;
   }
-  desired = { source: file, mode };
-  if (!format || modelProject) lastModelRequest = desired;
+  if (!reload) desired = { source: file, mode };
+  if (!reload && (!format || modelProject)) lastModelRequest = desired;
   loading?.abort();
   const active = loading = new AbortController();
   const { signal } = active;
@@ -822,23 +822,36 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
     if (!prepared) throw Error('not-model');
     const { id, model, warnings, diagnostics, inspection, next, pixels, textures, displayInfo, optionalWarnings, bad,
       physicsFile } = prepared;
+    if (reload && (!cast.includes(reload) || selected !== reload)) { importNotice(); return; }
+    if (reload && pixels + cast.reduce((sum, item) => item === reload ? sum : sum + item.pixels, 0) > scenePixelLimit) {
+      throw Error('scene-textures');
+    }
     clearStageProject();
     const wasEmpty = !cast.length;
-    if (resolvedMode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
-    const label = uniqueLabel(model.name);
+    if (!reload && resolvedMode === 'replace') for (const actor of cast.splice(0)) releaseActor(actor);
+    const label = reload?.label ?? uniqueLabel(model.name);
     const actor: Actor = { model: next, source: resolvedSource, runtimeSource, session: id, lease: new AbortController(), display: displayInfo,
       pixels, textures, label, remote, inspection, diagnostics, physicsFile, motionRequest: 0, expressionRequest: 0 };
-    const first = cast.length === 1 ? cast[0].model : undefined;
-    if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
-      first.panX = -canvas.clientWidth * .21;
-      first.zoom = .63;
+    if (reload) {
+      releaseActor(reload);
+      for (const key of ['panX', 'panY', 'zoom', 'rotation', 'opacity', 'speed', 'audioDelay'] as const) next[key] = reload.model[key];
+      for (const key of ['flipX', 'flipY', 'visible', 'follow', 'allowTap', 'flick', 'physics', 'pose', 'paused'] as const) next[key] = reload.model[key];
+      next.fadeSeconds = reload.model.fadeSeconds;
+      next.gestureMode = reload.model.gestureMode;
+      cast[cast.indexOf(reload)] = actor;
+    } else {
+      const first = cast.length === 1 ? cast[0].model : undefined;
+      if (first && first.panX === 0 && first.panY === 0 && first.zoom === 1) {
+        first.panX = -canvas.clientWidth * .21;
+        first.zoom = .63;
+      }
+      if (cast.length) {
+        const offsets = [.21, -.29, .31, -.38, .38, -.13, .13];
+        next.panX = canvas.clientWidth * offsets[cast.length - 1];
+        next.zoom = .63;
+      }
+      cast.push(actor);
     }
-    if (cast.length) {
-      const offsets = [.21, -.29, .31, -.38, .38, -.13, .13];
-      next.panX = canvas.clientWidth * offsets[cast.length - 1];
-      next.zoom = .63;
-    }
-    cast.push(actor);
     if (standaloneAnimation) lastModelRequest = { source: resolvedSource, mode: resolvedMode };
     prepared = undefined;
     ui('empty').hidden = true;
@@ -884,6 +897,7 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
       } catch (fallback) { error = fallback; }
     }
     if (!signal.aborted) {
+      if (reload) { importNotice(explain(error)); return; }
       const canGrant = !remote && error instanceof Error && ['grant-required', 'app-denied'].includes(error.message);
       const message = canGrant && typeof file === 'string'
         ? msg('grantFolderHelp', { folder: parentFolder(file).split('/').at(-1) ?? '' })
@@ -1507,6 +1521,9 @@ ui('toggle-character').onclick = () => {
   if (!selected) return;
   selected.model.visible = !selected.model.visible;
   renderRoster();
+};
+ui('reload-actor').onclick = () => {
+  if (selected) void openModel(selected.source, false, 'replace', selected);
 };
 ui('remove-character').onclick = () => {
   if (!selected) return;

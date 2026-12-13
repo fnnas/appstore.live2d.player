@@ -1,4 +1,5 @@
 {
+  "reloadActor": "Modell neu laden",
   "localLip": "Lippensynchronisation mit lokaler Audiodatei",
   "waveform": "Wellenform und Hörprobe",
   "audioDelay": "Tonverzögerung (ms)",

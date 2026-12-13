@@ -151,6 +151,13 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   await page.locator('#canvas').click({ position: frontEdge });
   await waitForModel('Mao (2)');
   await selectedPart.waitFor();
+  const zoom = await page.locator('#zoom-level').textContent();
+  const released = page.waitForRequest(req => req.method() === 'DELETE' && req.url().includes('/preview/'));
+  await page.click('#reload-actor');
+  await released;
+  await waitForModel('Mao (2)');
+  assert.equal(await page.locator('#zoom-level').textContent(), zoom);
+  assert.equal(await page.locator('#scene-cast button').count(), 2);
   await page.locator('#remove-character').click();
   await waitForModel('Mao');
   assert.equal(await page.locator('#scene-cast button').count(), 1);

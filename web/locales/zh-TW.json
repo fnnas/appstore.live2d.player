@@ -1,4 +1,5 @@
 {
+  "reloadActor": "重新載入模型",
   "localLip": "用本機音訊預覽嘴型",
   "waveform": "波形與試聽",
   "audioDelay": "音訊延遲（毫秒）",

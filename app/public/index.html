@@ -151,12 +151,12 @@
             <button id="motion-tab" type="button" aria-controls="motions" aria-pressed="true" data-i18n="motions"></button>
             <button id="expression-tab" type="button" aria-controls="expressions" aria-pressed="false" data-i18n="expressions"></button>
           </div>
-          <div class="control-section">
-            <button id="open-motion-file" type="button" data-i18n="openMotionFile"></button>
-            <input id="motion-file" type="file" accept=".motion3.json" hidden>
-          </div>
           <div id="motion-filters" class="control-section">
-            <input type="search" id="motion-search" data-i18n-placeholder="motionSearch" data-i18n-aria-label="motionSearch">
+            <div class="control-row motion-query">
+              <input type="search" id="motion-search" data-i18n-placeholder="motionSearch" data-i18n-aria-label="motionSearch">
+              <button id="open-motion-file" type="button" data-i18n="openMotionFile"></button>
+              <input id="motion-file" type="file" accept=".motion3.json" hidden>
+            </div>
             <div class="control-row">
               <select id="motion-kind" data-i18n-aria-label="motions">
                 <option value="" data-i18n="allMotions"></option><option value="audio" data-i18n="resourceAudio"></option>
@@ -197,92 +197,116 @@
           </div>
         </section>
         <section id="interaction-pane" class="control-pane" aria-labelledby="interaction-tab" hidden>
-          <details id="tap-diagnostics" class="control-section">
-            <summary data-i18n="tapDiagnostics"></summary>
-            <div role="status">
-              <p id="tap-summary" class="control-note"></p>
-              <dl id="tap-details" class="diagnostic-fields" hidden></dl>
+          <div class="panel-sections" role="group" data-i18n-aria-label="interaction">
+            <button id="behavior-section" type="button" aria-controls="behavior-content" aria-pressed="true" data-i18n="panelBehavior"></button>
+            <button id="gesture-section" type="button" aria-controls="gesture-content" aria-pressed="false" data-i18n="panelGesturesShort"></button>
+            <button id="sound-section" type="button" aria-controls="sound-content" aria-pressed="false" data-i18n="resourceAudio"></button>
+            <button id="physics-section" type="button" aria-controls="physics-content" aria-pressed="false" data-i18n="panelPhysics"></button>
+          </div>
+          <div class="section-content" id="behavior-content">
+            <div class="control-section switch-list">
+              <h3 data-i18n="modelBehavior"></h3>
+              <label><span data-i18n="idleMotion"></span><input id="auto-idle" type="checkbox" role="switch" checked></label>
+              <select id="idle-order" data-i18n-aria-label="idleMotion" hidden>
+                <option value="sequence" data-i18n="sequence"></option>
+                <option value="random" data-i18n="random"></option>
+                <option value="shuffle" data-i18n="shuffle"></option>
+              </select>
+              <label><span data-i18n="followGaze"></span><input id="follow" type="checkbox" role="switch" checked></label>
+              <label><span data-i18n="autoBlink"></span><input id="blink-enabled" type="checkbox" role="switch" checked></label>
+              <label><span data-i18n="autoBreath"></span><input id="breath-enabled" type="checkbox" role="switch"></label>
             </div>
-          </details>
-          <div class="control-section switch-list">
-            <h3 data-i18n="modelBehavior"></h3>
-            <label><span data-i18n="idleMotion"></span><input id="auto-idle" type="checkbox" role="switch" checked></label>
-            <label><span data-i18n="followGaze"></span><input id="follow" type="checkbox" role="switch" checked></label>
-            <label><span data-i18n="flickMotion"></span><input id="flick-enabled" type="checkbox" role="switch"></label>
-            <select id="idle-order" data-i18n-aria-label="idleMotion" hidden>
-              <option value="sequence" data-i18n="sequence"></option>
-              <option value="random" data-i18n="random"></option>
-              <option value="shuffle" data-i18n="shuffle"></option>
-            </select>
-            <label><span data-i18n="gestureOrder"></span><select id="gesture-order">
-              <option value="sequence" data-i18n="sequence"></option>
-              <option value="random" data-i18n="random"></option>
-              <option value="shuffle" data-i18n="shuffle"></option>
-            </select></label>
-            <label><span data-i18n="tapMotion"></span><input id="tap-enabled" type="checkbox" role="switch" checked></label>
-            <div>
-              <label><span data-i18n="showMotionText"></span><input id="show-motion-text" type="checkbox" role="switch" aria-describedby="caption-reason" disabled></label>
-              <p id="caption-reason" class="control-note" data-i18n="motionTextNone" hidden></p>
-            </div>
-            <div>
-              <label><span data-i18n="playMotionSound"></span><input id="motion-sound" type="checkbox" role="switch" aria-describedby="audio-reason" disabled></label>
-              <p id="audio-reason" class="control-note" hidden></p>
-              <div id="audio-controls" class="control-row" hidden>
-                <label><span data-i18n="audioDelay"></span><input id="audio-delay" type="number" min="-10000" max="10000" step="10" value="0"></label>
-                <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
-                <label id="lip-control" hidden><span id="lip-control-label" data-i18n="lipSync"></span><input id="audio-lips" type="checkbox"></label>
+          </div>
+          <div class="section-content" id="gesture-content" hidden>
+            <div class="control-section switch-list">
+              <h3 data-i18n="panelGestures"></h3>
+              <label><span data-i18n="tapMotion"></span><input id="tap-enabled" type="checkbox" role="switch" checked></label>
+              <label><span data-i18n="flickMotion"></span><input id="flick-enabled" type="checkbox" role="switch"></label>
+              <label><span data-i18n="gestureOrder"></span><select id="gesture-order">
+                <option value="sequence" data-i18n="sequence"></option>
+                <option value="random" data-i18n="random"></option>
+                <option value="shuffle" data-i18n="shuffle"></option>
+              </select></label>
+              <div>
+                <label><span data-i18n="showHitboxes"></span><input id="show-hitboxes" type="checkbox" role="switch" aria-describedby="hitbox-reason"></label>
+                <p id="hitbox-reason" class="control-note" hidden></p>
               </div>
-              <details id="local-lip" hidden>
-                <summary data-i18n="localLip"></summary>
-                <input type="file" accept="audio/*" data-i18n-aria-label="localLip">
-                <audio controls hidden></audio>
-              </details>
-              <details id="waveform" hidden>
-                <summary data-i18n="waveform"></summary>
-                <canvas id="sound-wave" width="512" height="96"></canvas>
-                <output id="wave-status"></output>
-                <audio controls preload="none" id="audition"></audio>
-              </details>
             </div>
-            <div>
-              <label><span data-i18n="showHitboxes"></span><input id="show-hitboxes" type="checkbox" role="switch" aria-describedby="hitbox-reason"></label>
-              <p id="hitbox-reason" class="control-note" hidden></p>
-            </div>
-            <label><span data-i18n="autoBlink"></span><input id="blink-enabled" type="checkbox" role="switch" checked></label>
-            <label><span data-i18n="autoBreath"></span><input id="breath-enabled" type="checkbox" role="switch"></label>
-            <label><span data-i18n="physics"></span><input id="physics-enabled" type="checkbox" role="switch" checked></label>
-            <label><span data-i18n="poseEffects"></span><input id="pose-enabled" type="checkbox" role="switch" checked></label>
+            <details id="tap-diagnostics" class="control-section" open>
+              <summary data-i18n="tapDiagnostics"></summary>
+              <div role="status">
+                <p id="tap-summary" class="control-note"></p>
+                <dl id="tap-details" class="diagnostic-fields" hidden></dl>
+              </div>
+            </details>
           </div>
-          <div class="control-section">
-            <button id="open-physics-config" type="button" data-i18n="viewPhysicsConfiguration"
-              aria-describedby="physics-config-reason" aria-haspopup="dialog" disabled></button>
-            <p id="physics-config-reason" class="control-note" hidden></p>
-          </div>
-          <details id="physics-forces" class="control-section">
-            <summary data-i18n="physicsForces"></summary>
-            <div class="force-grid">
-              <label><span data-i18n="gravityX"></span><input id="gravity-x" type="number" min="-3" max="3" step=".1" value="0"></label>
-              <label><span data-i18n="gravityY"></span><input id="gravity-y" type="number" min="-3" max="3" step=".1" value="-1"></label>
-              <label><span data-i18n="windX"></span><input id="wind-x" type="number" min="-3" max="3" step=".1" value="0"></label>
-              <label><span data-i18n="windY"></span><input id="wind-y" type="number" min="-3" max="3" step=".1" value="0"></label>
+          <div class="section-content" id="sound-content" hidden>
+            <div class="control-section switch-list">
+              <h3 data-i18n="panelSound"></h3>
+              <div>
+                <label><span data-i18n="showMotionText"></span><input id="show-motion-text" type="checkbox" role="switch" aria-describedby="caption-reason" disabled></label>
+                <p id="caption-reason" class="control-note" data-i18n="motionTextNone" hidden></p>
+              </div>
+              <div>
+                <label><span data-i18n="playMotionSound"></span><input id="motion-sound" type="checkbox" role="switch" aria-describedby="audio-reason" disabled></label>
+                <p id="audio-reason" class="control-note" hidden></p>
+                <div id="audio-controls" class="control-row" hidden>
+                  <label><span data-i18n="audioDelay"></span><input id="audio-delay" type="number" min="-10000" max="10000" step="10" value="0"></label>
+                  <label class="volume"><span data-i18n="volume"></span><input id="motion-volume" type="range" min="0" max="1" value="1" step=".05"></label>
+                  <label id="lip-control" hidden><span id="lip-control-label" data-i18n="lipSync"></span><input id="audio-lips" type="checkbox"></label>
+                </div>
+                <details id="local-lip" hidden>
+                  <summary data-i18n="localLip"></summary>
+                  <input type="file" accept="audio/*" data-i18n-aria-label="localLip">
+                  <audio controls hidden></audio>
+                </details>
+                <details id="waveform" hidden>
+                  <summary data-i18n="waveform"></summary>
+                  <canvas id="sound-wave" width="512" height="96"></canvas>
+                  <output id="wave-status"></output>
+                  <audio controls preload="none" id="audition"></audio>
+                </details>
+              </div>
             </div>
-            <button id="reset-forces" type="button" data-i18n="restoreDefaults"></button>
-          </details>
+          </div>
+          <div class="section-content" id="physics-content" hidden>
+            <div class="control-section switch-list">
+              <h3 data-i18n="physicsConfiguration"></h3>
+              <label><span data-i18n="physics"></span><input id="physics-enabled" type="checkbox" role="switch" checked></label>
+              <label><span data-i18n="poseEffects"></span><input id="pose-enabled" type="checkbox" role="switch" checked></label>
+            </div>
+            <div class="control-section">
+              <button id="open-physics-config" type="button" data-i18n="viewPhysicsConfiguration"
+                aria-describedby="physics-config-reason" aria-haspopup="dialog" disabled></button>
+              <p id="physics-config-reason" class="control-note" hidden></p>
+            </div>
+            <details id="physics-forces" class="control-section" open>
+              <summary data-i18n="physicsForces"></summary>
+              <div class="force-grid">
+                <label><span data-i18n="gravityX"></span><input id="gravity-x" type="number" min="-3" max="3" step=".1" value="0"></label>
+                <label><span data-i18n="gravityY"></span><input id="gravity-y" type="number" min="-3" max="3" step=".1" value="-1"></label>
+                <label><span data-i18n="windX"></span><input id="wind-x" type="number" min="-3" max="3" step=".1" value="0"></label>
+                <label><span data-i18n="windY"></span><input id="wind-y" type="number" min="-3" max="3" step=".1" value="0"></label>
+              </div>
+              <button id="reset-forces" type="button" data-i18n="restoreDefaults"></button>
+            </details>
+          </div>
         </section>
         <section id="model-pane" class="control-pane" aria-labelledby="model-tab" hidden>
+          <div class="panel-sections" id="model-kind" role="group" data-i18n-aria-label="modelPropertyType">
+            <button id="parameters-section" type="button" aria-controls="model-scroll" aria-pressed="true" data-i18n="parameters"></button>
+            <button id="parts-section" type="button" aria-controls="model-scroll" aria-pressed="false" data-i18n="parts"></button>
+          </div>
           <div class="control-section model-filters">
             <div class="model-filter-row">
               <input id="model-filter" type="search" data-i18n-placeholder="searchNameId" data-i18n-aria-label="searchModel">
-              <button id="reset-edits" type="button" data-i18n="clearOverrides"></button>
+              <button id="reset-edits" type="button" data-i18n="clearOverrides" aria-describedby="override-help"></button>
             </div>
             <div class="control-row">
-              <select id="model-kind" data-i18n-aria-label="modelPropertyType"><option value="parameters" data-i18n="parameters"></option><option value="parts" data-i18n="parts"></option></select>
               <label><input id="show-edited" type="checkbox"><span data-i18n="editedOnly"></span></label>
+              <label id="part-box-controls" hidden><span data-i18n="showPartBoxes"></span><input id="show-part-boxes" type="checkbox" role="switch"></label>
             </div>
-            <div id="part-box-controls" class="switch-list" hidden>
-              <label><span data-i18n="showPartBoxes"></span><input id="show-part-boxes" type="checkbox" role="switch"></label>
-            </div>
-            <small data-i18n="overrideHelp"></small>
+            <small id="override-help" data-i18n="overrideHelp"></small>
             <button id="open-atlas" type="button" data-i18n="textureAtlas"></button>
           </div>
           <div id="model-scroll">
@@ -299,55 +323,66 @@
           </div>
         </section>
         <section id="inspect-pane" class="control-pane" aria-labelledby="inspect-tab" hidden>
-          <div class="control-section">
-            <div class="control-row">
-              <button id="check-model" type="button" data-i18n="checkModel"></button>
-              <label><input id="check-model-deep" type="checkbox"><span data-i18n="checkModelDeep"></span></label>
-              <button id="cancel-model-check" type="button" data-i18n="cancel" hidden></button>
-            </div>
-            <div id="model-check-result" hidden>
-              <p id="model-check-status" class="control-note" role="status"></p>
-              <p id="model-check-unconfigured" class="control-note" hidden></p>
-              <ul id="model-check-issues" class="diagnostic-list"></ul>
-              <button id="copy-model-check" type="button" data-i18n="copyModelCheck" hidden></button>
-              <textarea id="model-check-copy-text" rows="5" data-i18n-aria-label="copyModelCheck" readonly hidden></textarea>
-            </div>
+          <div class="panel-sections" role="group" data-i18n-aria-label="inspectResources">
+            <button id="overview-section" type="button" aria-controls="overview-content" aria-pressed="true" data-i18n="panelOverview"></button>
+            <button id="performance-section" type="button" aria-controls="performance-content" aria-pressed="false" data-i18n="panelPerformance"></button>
+            <button id="files-section" type="button" aria-controls="files-content" aria-pressed="false" data-i18n="panelFiles"></button>
           </div>
-          <details class="control-section" id="quality">
-            <summary data-i18n="renderQuality"></summary>
-            <label><span data-i18n="performanceOverlay"></span><input id="perf-enabled" type="checkbox" role="switch"></label>
-            <label>FPS<select id="fps-limit"><option value="0" data-i18n="physicsDefault"></option>
-              <option>15</option><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option>
-            </select></label>
-            <label><span data-i18n="renderScale"></span><select id="render-scale">
-              <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option>
-            </select></label>
-          </details>
-          <details class="control-section" id="load-diagnostics" open>
-            <summary data-i18n="loadDiagnostics"></summary>
-            <div id="load-metrics" class="diagnostic-metrics"></div>
-            <output id="frame-metrics"></output>
-            <p id="load-audio-status" class="control-note" hidden></p>
-          </details>
-          <details class="control-section" id="model-statistics">
-            <summary data-i18n="modelStatistics"></summary>
-            <div id="model-statistics-content"></div>
-          </details>
-          <details class="control-section" id="asset-cache">
-            <summary data-i18n="assetCache"></summary>
-            <div class="control-row">
-              <output id="cache-usage"></output>
-              <select id="cache-limit" data-i18n-aria-label="assetCache">
-                <option>32 MiB</option><option>64 MiB</option><option>128 MiB</option><option>256 MiB</option><option>512 MiB</option>
-              </select>
+          <div class="section-content" id="overview-content">
+            <div class="control-section">
+              <div class="control-row">
+                <button id="check-model" type="button" data-i18n="checkModel"></button>
+                <label><input id="check-model-deep" type="checkbox"><span data-i18n="checkModelDeep"></span></label>
+                <button id="cancel-model-check" type="button" data-i18n="cancel" hidden></button>
+              </div>
+              <div id="model-check-result" hidden>
+                <p id="model-check-status" class="control-note" role="status"></p>
+                <p id="model-check-unconfigured" class="control-note" hidden></p>
+                <ul id="model-check-issues" class="diagnostic-list"></ul>
+                <button id="copy-model-check" type="button" data-i18n="copyModelCheck" hidden></button>
+                <textarea id="model-check-copy-text" rows="5" data-i18n-aria-label="copyModelCheck" readonly hidden></textarea>
+              </div>
             </div>
-            <div class="control-row">
-              <button id="cache-model" data-i18n="clearCurrent"></button>
-              <button id="cache-all" data-i18n="clearAllCache"></button>
-            </div>
-          </details>
-          <div id="inspect-hitboxes" class="control-section"></div>
-          <div id="inspect-assets" class="items"></div>
+            <details class="control-section" id="load-diagnostics" open>
+              <summary data-i18n="loadDiagnostics"></summary>
+              <div id="load-metrics" class="diagnostic-metrics"></div>
+              <output id="frame-metrics"></output>
+              <p id="load-audio-status" class="control-note" hidden></p>
+            </details>
+            <details class="control-section" id="model-statistics">
+              <summary data-i18n="modelStatistics"></summary>
+              <div id="model-statistics-content"></div>
+            </details>
+          </div>
+          <div class="section-content" id="performance-content" hidden>
+            <details class="control-section" id="quality" open>
+              <summary data-i18n="renderQuality"></summary>
+              <label><span data-i18n="performanceOverlay"></span><input id="perf-enabled" type="checkbox" role="switch"></label>
+              <label>FPS<select id="fps-limit"><option value="0" data-i18n="physicsDefault"></option>
+                <option>15</option><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option>
+              </select></label>
+              <label><span data-i18n="renderScale"></span><select id="render-scale">
+                <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option>
+              </select></label>
+            </details>
+            <details class="control-section" id="asset-cache" open>
+              <summary data-i18n="assetCache"></summary>
+              <div class="control-row">
+                <output id="cache-usage"></output>
+                <select id="cache-limit" data-i18n-aria-label="assetCache">
+                  <option>32 MiB</option><option>64 MiB</option><option>128 MiB</option><option>256 MiB</option><option>512 MiB</option>
+                </select>
+              </div>
+              <div class="control-row">
+                <button id="cache-model" data-i18n="clearCurrent"></button>
+                <button id="cache-all" data-i18n="clearAllCache"></button>
+              </div>
+            </details>
+          </div>
+          <div class="section-content" id="files-content" hidden>
+            <div id="inspect-hitboxes" class="control-section"></div>
+            <div id="inspect-assets" class="items"></div>
+          </div>
         </section>
       </aside>
     </div>

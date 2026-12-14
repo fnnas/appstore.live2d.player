@@ -60,7 +60,7 @@ export async function verifyTimeline({ page, direct, modelFile, runtimeFile, fol
   await page.waitForFunction(paused => document.querySelector('#pause').getAttribute('aria-pressed') === paused, pausedBefore);
 
   await page.locator('#model-tab').click();
-  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#parts-section').click();
   await page.locator('#model-settings details').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
   const solo = page.locator('button[data-solo-part]:visible').first();
   await solo.click();

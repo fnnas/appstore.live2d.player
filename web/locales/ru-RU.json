@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "Жесты",
+  "panelBehavior": "Поведение",
+  "panelPhysics": "Физика",
+  "panelFiles": "Файлы",
+  "panelPerformance": "Производительность",
+  "panelOverview": "Обзор",
+  "panelGestures": "Указатель и жесты",
+  "panelSound": "Звук и реплики",
   "urlHistory": "Недавние ссылки",
   "clearHistory": "Очистить историю",
   "historyFailed": "История недоступна",

@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "Gesti",
+  "panelBehavior": "Comportamento",
+  "panelPhysics": "Fisica",
+  "panelFiles": "File",
+  "panelPerformance": "Prestazioni",
+  "panelOverview": "Riepilogo",
+  "panelGestures": "Puntatore e gesti",
+  "panelSound": "Audio e dialoghi",
   "urlHistory": "URL recenti",
   "clearHistory": "Cancella cronologia",
   "historyFailed": "Cronologia non disponibile",

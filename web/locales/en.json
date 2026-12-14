@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "Gestures",
+  "panelBehavior": "Behavior",
+  "panelPhysics": "Physics",
+  "panelFiles": "Files",
+  "panelPerformance": "Performance",
+  "panelOverview": "Overview",
+  "panelGestures": "Pointer and gestures",
+  "panelSound": "Audio and dialogue",
   "urlHistory": "Recent URLs",
   "clearHistory": "Clear history",
   "historyFailed": "History unavailable",

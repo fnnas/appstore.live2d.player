@@ -6,7 +6,8 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, errors }) => {
   await waitForModel('Mao');
   await page.click('#controls');
   await page.click('#inspect-tab');
-  await page.click('#quality summary');
+  await page.click('#performance-section');
+  await page.locator('#quality[open] summary').waitFor();
   for (const scale of [0.5, 0.75, 1]) {
     await page.selectOption('#fps-limit', '15');
     await page.selectOption('#render-scale', String(scale));

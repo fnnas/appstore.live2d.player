@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "手势",
+  "panelBehavior": "行为",
+  "panelPhysics": "物理",
+  "panelFiles": "文件",
+  "panelPerformance": "性能",
+  "panelOverview": "概览",
+  "panelGestures": "指针与手势",
+  "panelSound": "声音与台词",
   "urlHistory": "最近打开的网址",
   "clearHistory": "清空历史",
   "historyFailed": "历史记录不可用",

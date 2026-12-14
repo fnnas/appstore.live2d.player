@@ -24,7 +24,7 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, screenshot, part
   assert.equal(await page.locator('.model-field').count(), 0);
   await page.locator('#show-edited').uncheck();
   await page.locator('#model-filter').clear();
-  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#parts-section').click();
   assert.ok(await page.locator('.model-field').count(), 'Mao exposes part opacities');
   const showPartBoxes = page.getByRole('switch', { name: '显示部件框', exact: true });
   const withoutBoxes = await partBoxPixels(await screenshot());
@@ -147,8 +147,9 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, screenshot, part
   assert.equal(await interactiveCanvas.evaluate(canvas => getComputedStyle(canvas).cursor), 'grab');
   await page.screenshot({ path: '.cache/player-controls-model.png' });
   await page.locator('#interaction-tab').click();
+  await page.click('#physics-section');
   await page.getByRole('switch', { name: '物理效果' }).uncheck();
-  await page.locator('#physics-forces summary').click();
+  await page.locator('#physics-forces[open] summary').waitFor();
   await page.locator('#wind-x').fill('1.5');
   await page.locator('#wind-x').press('Tab');
   await page.locator('#reset-forces').click();
@@ -184,7 +185,7 @@ await withBrowserFixture(async ({ page, modelUrl, waitForModel, screenshot, part
   await waitForModel('Haru');
   await page.locator('#controls').click();
   await page.locator('#model-tab').click();
-  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#parts-section').click();
   await page.locator('#model-settings details').evaluateAll(details => details.forEach(detail => { detail.open = true; }));
   await page.locator('.part-details').getByText('网格用户数据 · tai', { exact: true }).first().waitFor();
   assert.deepEqual(errors, []);

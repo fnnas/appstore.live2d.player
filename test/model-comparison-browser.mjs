@@ -64,7 +64,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, errors }
   const parameterId = (await parameterButton.getAttribute('aria-label')).split('查看 ')[1];
   await parameterButton.click();
   await dialog.waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('#model-kind').inputValue(), 'parameters');
+  assert.equal(await page.locator('#parameters-section').getAttribute('aria-pressed'), 'true');
   await waitForModel('Wanko');
   const revealedParameter = page.locator('button[data-parameter-index][aria-pressed="true"]');
   assert.equal(await revealedParameter.getAttribute('title'), parameterId);
@@ -76,7 +76,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, errors }
   const partId = (await partButton.getAttribute('aria-label')).split('查看 ')[1];
   await partButton.click();
   await waitForModel('Mao');
-  assert.equal(await page.locator('#model-kind').inputValue(), 'parts');
+  assert.equal(await page.locator('#parts-section').getAttribute('aria-pressed'), 'true');
   assert.equal(await page.locator('button[data-part-index][aria-pressed="true"]').getAttribute('title'), partId);
   await page.setViewportSize({ width: 390, height: 740 });
   await scene.getByRole('button', { name: 'Wanko', exact: true }).click();

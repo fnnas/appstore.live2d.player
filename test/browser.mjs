@@ -92,6 +92,7 @@ await withBrowserFixture(async ({ browser, page, base, folder, modelUrl, screens
   const hitboxes = page.locator('#hitbox-overlay');
   await page.locator('#controls').click();
   await page.locator('#interaction-tab').click();
+  await page.click('#gesture-section');
   const showHitboxes = page.getByRole('switch', { name: '显示点击判定框' });
   assert.equal(await showHitboxes.isChecked(), false);
   await showHitboxes.check();

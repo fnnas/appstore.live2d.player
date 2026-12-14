@@ -38,7 +38,7 @@ if (process.env.LIVE2D_CUBISM2_TEST_ROOT) {
       await mixed.locator('#pause').evaluate(button => { if (button.getAttribute('aria-pressed') !== 'true') button.click(); });
       await mixed.locator('#follow').evaluate(input => { if (input.checked) input.click(); });
       await mixed.locator('#model-tab').click();
-      await mixed.locator('#model-kind').selectOption('parts');
+      await mixed.locator('#parts-section').click();
       await mixed.locator('#pointer-part').click();
       const boxed = await mixed.locator('#canvas').screenshot({ animations: 'disabled' });
       const partEdge = await partBoxPixels(boxed, true, mixed);

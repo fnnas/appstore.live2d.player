@@ -11,7 +11,7 @@ export async function verifyBinding({ page, direct, folder, proRoot, proModel, p
     await slider.fill('0');
     await page.locator('#controls').click();
     await page.locator('#model-tab').click();
-    await page.locator('#model-kind').selectOption('parts');
+    await page.locator('#parts-section').click();
     await page.locator('#model-filter').fill('PartArm');
     await page.locator('#model-settings > details').evaluateAll(groups => {
       for (const group of groups) group.open = true;

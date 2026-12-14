@@ -49,10 +49,11 @@ await withBrowserFixture(async ({ page, base, root, modelUrl, waitForModel, erro
   await page.locator('#controls').click();
   await page.locator('#motions').getByRole('button', { name: '01_kei_en', exact: true }).click();
   await page.locator('#interaction-tab').click();
+  await page.click('#sound-section');
   await page.locator('#lip-control').getByText('MotionSync', { exact: true }).waitFor();
   assert.equal(await page.locator('#audio-lips').isChecked(), true);
   await page.locator('#model-tab').click();
-  await page.locator('#model-kind').selectOption('parameters');
+  await page.locator('#parameters-section').click();
   await page.locator('#model-filter').fill('ParamA');
   const vowel = page.locator('.model-field:has([title="ParamA"]) input[type="number"]');
   await vowel.waitFor();

@@ -351,7 +351,14 @@ export function createControls({
     });
   }
 
-  function fieldsKind(): Kind { return select('model-kind').value === 'parts' ? 'parts' : 'parameters'; }
+  let activeKind: Kind = 'parameters';
+  function fieldsKind(): Kind { return activeKind; }
+  function setKind(kind: Kind) {
+    activeKind = kind;
+    for (const name of ['parameters', 'parts']) {
+      button(`${name}-section`).setAttribute('aria-pressed', String(name === kind));
+    }
+  }
   function edits(kind = fieldsKind()) { return kind === 'parts' ? model?.partEdits : model?.parameterEdits; }
 
   function showFields() {
@@ -531,7 +538,7 @@ export function createControls({
     model.selectedPart = index;
     const showSelection = reveal && !element('panel').hidden;
     if (showSelection && (fieldsKind() !== 'parts' || element('model-pane').hidden)) {
-      select('model-kind').value = 'parts';
+      setKind('parts');
       setTab('model');
     }
     const list = element('model-settings');
@@ -559,7 +566,7 @@ export function createControls({
     if (!model || !field) return;
     if (kind === 'parts') model.selectedPart = field.index;
     else model.selectedParameter = field.index;
-    select('model-kind').value = kind;
+    setKind(kind);
     input('model-filter').value = '';
     input('show-edited').checked = false;
     setTab('model');
@@ -668,6 +675,7 @@ export function createControls({
     element('physics-forces').hidden = !model.hasPhysicsForces;
     element('lip-control').hidden = !model.lipIds.length && !model.hasMotionSync;
     localize(element('lip-control-label'), msg(model.hasMotionSync ? 'motionSync' : 'lipSync'));
+    for (const kind of ['parameters', 'parts'] as const) filters[kind] = { search: '', edited: false, scroll: 0 };
     input('model-filter').value = '';
     input('show-edited').checked = false;
     for (const axis of ['gravity', 'wind'] as const) for (const direction of ['x', 'y'] as const) {
@@ -718,6 +726,15 @@ export function createControls({
       status.hidden = !reason;
       localize(status, reason ? msg(reason) : '');
     }
+  }
+  for (const group of document.querySelectorAll('.panel-sections:not(#model-kind)')) {
+    const tabs = group.querySelectorAll('button');
+    for (const tab of tabs) tab.onclick = () => {
+      for (const item of tabs) {
+        item.setAttribute('aria-pressed', String(item === tab));
+        element(item.getAttribute('aria-controls')!).hidden = item !== tab;
+      }
+    };
   }
   for (const tab of ['play', 'view', 'interaction', 'model', 'inspect']) button(`${tab}-tab`).onclick = () => setTab(tab);
   button('pause').onclick = () => {
@@ -854,7 +871,20 @@ export function createControls({
   });
   button('capture-scene').onclick = snapshot;
   input('model-filter').oninput = showFields;
-  select('model-kind').onchange = showFields;
+  const filters = {
+    parameters: { search: '', edited: false, scroll: 0 },
+    parts: { search: '', edited: false, scroll: 0 }
+  };
+  for (const kind of ['parameters', 'parts'] as const) button(`${kind}-section`).onclick = () => {
+    if (activeKind === kind) return;
+    const search = input('model-filter'), edited = input('show-edited'), list = element('model-scroll');
+    filters[activeKind] = { search: search.value, edited: edited.checked, scroll: list.scrollTop };
+    setKind(kind);
+    search.value = filters[kind].search;
+    edited.checked = filters[kind].edited;
+    showFields();
+    list.scrollTop = filters[kind].scroll;
+  };
   input('show-edited').onchange = showFields;
   button('reset-edits').onclick = () => {
     model?.parameterEdits.clear();

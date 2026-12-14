@@ -75,7 +75,8 @@ await withBrowserFixture(async ({ browser, auth, modelUrl, textureDeliveries }) 
     assert.ok(!retained.keys.includes('eviction-fixture'));
     await cachePage.locator('#controls').click();
     await cachePage.locator('#inspect-tab').click();
-    await cachePage.locator('#asset-cache summary').click();
+    await cachePage.click('#performance-section');
+    await cachePage.locator('#asset-cache[open] summary').waitFor();
     await cachePage.locator('#cache-limit').selectOption('32 MiB');
     await cachePage.locator('#cache-model').click();
     await cachePage.locator('#cache-all').click();

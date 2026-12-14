@@ -25,7 +25,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, errors }
   const largest = meshes.getByRole('button').first();
   const meshId = await largest.innerText();
   await largest.click();
-  assert.equal(await page.locator('#model-kind').inputValue(), 'parts');
+  assert.equal(await page.locator('#parts-section').getAttribute('aria-pressed'), 'true');
   const selected = page.locator('button[data-part-index][aria-pressed="true"]');
   await selected.waitFor();
   const row = selected.locator('..');

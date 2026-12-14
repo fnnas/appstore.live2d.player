@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "ジェスチャー",
+  "panelBehavior": "動作",
+  "panelPhysics": "物理",
+  "panelFiles": "ファイル",
+  "panelPerformance": "性能",
+  "panelOverview": "槪要",
+  "panelGestures": "ポインターとジェスチャー",
+  "panelSound": "音聲と臺詞",
   "urlHistory": "最近開いたURL",
   "clearHistory": "履歷を消去",
   "historyFailed": "履歷を利用できません",

@@ -111,6 +111,7 @@ await withBrowserFixture(async ({ browser, base, auth, folder, modelUrl, savedMo
     assert.equal(await hosted.locator('#open-motion-file').textContent(), '動きのファイルを開く');
     assert.equal(await hosted.locator('#model-filter').inputValue(), 'xyz');
     await hosted.locator('#interaction-tab').click();
+    await hosted.locator('#physics-section').click();
     await hosted.locator('#open-physics-config').click();
     const physics = hosted.locator('#physics-config');
     await physics.getByRole('columnheader', { name: '倍率', exact: true }).waitFor();
@@ -152,6 +153,7 @@ await withBrowserFixture(async ({ browser, base, auth, folder, modelUrl, savedMo
       await hosted.locator('#save-local').waitFor();
       if (!(await hosted.locator('#panel').isVisible())) await hosted.locator('#controls').click();
       await hosted.locator('#interaction-tab').click();
+      await hosted.locator('#gesture-section').click();
       await hosted.locator('#hitbox-reason').getByText(reason, { exact: true }).waitFor();
       assert.equal(await hosted.locator('#show-hitboxes').isDisabled(), true);
     }

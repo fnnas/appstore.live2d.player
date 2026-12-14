@@ -75,7 +75,8 @@ await withBrowserFixture(async ({ page, base, waitForModel }) => {
     await waitForModel('Wanko');
     await page.locator('#controls').click();
     await page.locator('#interaction-tab').click();
-    await page.locator('#tap-diagnostics summary').click();
+    await page.click('#gesture-section');
+    await page.locator('#tap-diagnostics[open] summary').waitFor();
     await expectText(summary, '点按模型后，这里会显示触发结果。');
     await page.locator('#show-hitboxes').check();
     return hitPoint(page);

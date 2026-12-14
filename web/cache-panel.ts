@@ -12,6 +12,9 @@ export function cachePanel(current: () => Set<string>) {
     localize(usage, () => `${(result.bytes / 1048576).toFixed(2)} MiB · ${t('cacheHits')} ${result.rate}`);
   }
   panel.ontoggle = () => { if (panel.open) void refresh(); };
+  document.getElementById('performance-section')!.addEventListener('click', () => {
+    if (panel.open) void refresh();
+  });
   limit.onchange = () => void refresh('trim');
   document.getElementById('cache-model')!.onclick = () => void refresh(current());
   document.getElementById('cache-all')!.onclick = () => void refresh('all');

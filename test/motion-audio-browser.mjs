@@ -58,6 +58,7 @@ try {
 
   await openModel('Wanko');
   await page.locator('#interaction-tab').click();
+  await page.click('#sound-section');
   assert.equal(await page.locator('#show-motion-text').isDisabled(), true);
   assert.equal(await page.locator('#show-motion-text').isChecked(), false);
   assert.equal(await page.locator('#caption-reason').textContent(), '模型未配置台词。');
@@ -71,6 +72,7 @@ try {
   const playSound = page.getByRole('switch', { name: '播放动作音频' });
   const caption = page.locator('#motion-caption');
   await page.locator('#interaction-tab').click();
+  await page.click('#sound-section');
   assert.equal(await showDialogue.isChecked(), true);
   assert.equal(await playSound.isChecked(), true);
   await page.locator('#audio-reason').filter({ hasText: '有动作音频文件缺失。' }).waitFor();
@@ -84,6 +86,7 @@ try {
   assert.equal(await caption.locator('b').count(), 0);
   await page.waitForFunction(() => window.testMotionAudio?.readyState >= 2 && !window.testMotionAudio.paused);
   await page.locator('#interaction-tab').click();
+  await page.click('#sound-section');
   await page.click('#waveform summary');
   await page.locator('#wave-status').filter({ hasText: /[0-9] s/ }).waitFor();
   assert.equal(await page.locator('#audition').evaluate(el => el.src), await page.evaluate(() => window.testMotionAudio.src));
@@ -137,6 +140,7 @@ try {
 
   await openModel('Haru', '?all-missing');
   await page.locator('#interaction-tab').click();
+  await page.click('#sound-section');
   await page.locator('#audio-reason').filter({ hasText: '有动作音频文件缺失。' }).waitFor();
   assert.equal(await page.locator('#motion-sound').isDisabled(), true);
   assert.equal(await page.locator('#motion-sound').isChecked(), false);

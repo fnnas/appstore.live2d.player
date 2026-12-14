@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "手勢",
+  "panelBehavior": "行為",
+  "panelPhysics": "物理",
+  "panelFiles": "檔案",
+  "panelPerformance": "效能",
+  "panelOverview": "概覽",
+  "panelGestures": "指標與手勢",
+  "panelSound": "聲音與臺詞",
   "urlHistory": "最近開啟的網址",
   "clearHistory": "清除歷史記錄",
   "historyFailed": "無法使用歷史記錄",

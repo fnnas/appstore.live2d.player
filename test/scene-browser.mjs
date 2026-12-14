@@ -48,7 +48,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   await secondActor.click();
   await page.locator('#controls').click();
   await page.locator('#model-tab').click();
-  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#parts-section').click();
   await page.locator('#pointer-part').click();
   await showPartBoxes.check();
   const comparisonEdge = await partBoxPixels(await page.locator('#comparison-canvas').screenshot(), true);
@@ -57,7 +57,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   await page.locator('#model-settings button[data-part-index][aria-pressed="true"]').waitFor();
   await page.locator('#pointer-pan').click();
   await showPartBoxes.uncheck();
-  await page.locator('#model-kind').selectOption('parameters');
+  await page.locator('#parameters-section').click();
   await page.locator('#controls').click();
   await page.locator('#compare-models').click();
   await page.locator('#comparison-canvas').waitFor({ state: 'hidden' });
@@ -65,6 +65,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   assert.equal(await page.locator('#scene-cast button').count(), 2);
   await page.locator('#controls').click();
   await page.locator('#interaction-tab').click();
+  await page.click('#gesture-section');
   await showHitboxes.check();
   await hitboxes.waitFor();
   await firstActor.click();
@@ -127,7 +128,7 @@ await withBrowserFixture(async ({ page, folder, modelUrl, waitForModel, screensh
   await freezePose();
   await page.locator('#fit').click();
   await page.locator('#model-tab').click();
-  await page.locator('#model-kind').selectOption('parts');
+  await page.locator('#parts-section').click();
   await showPartBoxes.check();
   await firstActor.click();
   await freezePose();

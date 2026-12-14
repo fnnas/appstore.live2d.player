@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "手勢",
+  "panelBehavior": "動作",
+  "panelPhysics": "物理",
+  "panelFiles": "화일",
+  "panelPerformance": "性能",
+  "panelOverview": "槪要",
+  "panelGestures": "指示標와 手勢",
+  "panelSound": "音聲과 臺詞",
   "urlHistory": "최근에 연 URL",
   "clearHistory": "履歷 지우기",
   "historyFailed": "履歷을 리용할수 없습니다",

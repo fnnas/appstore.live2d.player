@@ -67,6 +67,7 @@ await withBrowserFixture(async ({ page, base, folder, root, modelUrl, waitForMod
   await waitForModel('Wanko');
   await page.locator('#controls').click();
   await page.locator('#interaction-tab').click();
+  await page.click('#physics-section');
   assert.equal(await trigger.isDisabled(), true);
   await page.getByText('无法加载物理配置文件。', { exact: true }).waitFor();
 

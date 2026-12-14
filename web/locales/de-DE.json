@@ -1,4 +1,12 @@
 {
+  "panelGesturesShort": "Gesten",
+  "panelBehavior": "Verhalten",
+  "panelPhysics": "Physik",
+  "panelFiles": "Dateien",
+  "panelPerformance": "Leistung",
+  "panelOverview": "Übersicht",
+  "panelGestures": "Zeiger und Gesten",
+  "panelSound": "Ton und Dialog",
   "urlHistory": "Zuletzt geöffnete URLs",
   "clearHistory": "Verlauf löschen",
   "historyFailed": "Verlauf nicht verfügbar",

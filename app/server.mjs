@@ -1,5 +1,6 @@
 import http from 'node:http';
-import { standaloneModel } from './formats/cubism2/standalone.mjs';
+import { discoverLocal } from './formats/standalone/local.mjs';
+import { standaloneModel } from './formats/standalone/remote.mjs';
 import { urlHistory } from './url-history.mjs';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -245,7 +246,7 @@ export function createPlayerServer({
           name => load(new URL(encodeURIComponent(name), url).href),
           file => matchesRemoteGeometry(file, url));
       } catch (error) {
-        if (foundManifest || error.code !== 'remote-missing' || !/\.moc$/i.test(url.pathname)) throw error;
+        if (foundManifest || error.code !== 'remote-missing' || !/\.moc3?$/i.test(url.pathname)) throw error;
         const inferred = await standaloneModel(url, target => fetchRemote(target, manifestLimit, privateOrigin, signal, true));
         if (!inferred) throw error;
         return inferred;
@@ -401,13 +402,19 @@ export function createPlayerServer({
     let parsed;
     if (companions.length) {
       const source = file;
-      const candidate = await loadCompanion(companions, async name => {
-        const manifest = path.posix.join(path.posix.dirname(source), name);
-        await requireAcl(check, manifest);
-        return { manifest, parsed: parseModel(await files.read(manifest, manifestLimit), manifest) };
-      }, asset => asset === source);
-      file = candidate.manifest;
-      parsed = candidate.parsed;
+      try {
+        const candidate = await loadCompanion(companions, async name => {
+          const manifest = path.posix.join(path.posix.dirname(source), name);
+          await requireAcl(check, manifest);
+          return { manifest, parsed: parseModel(await files.read(manifest, manifestLimit), manifest) };
+        }, asset => asset === source);
+        file = candidate.manifest;
+        parsed = candidate.parsed;
+      } catch (error) {
+        if (!files.list || !['missing-file', 'user-denied'].includes(error.code)) throw error;
+        parsed = await discoverLocal(source, files, check);
+        if (!parsed) throw error;
+      }
     } else parsed = parseModel(await files.read(file, manifestLimit), file);
     const { assets, model } = parsed;
     const resources = new Map();

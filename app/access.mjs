@@ -217,7 +217,7 @@ export function linuxFiles(volumeRoot = '/') {
       await handle.close();
       return size;
     },
-    async list(folder) {
+    async list(folder, assets = false) {
       return at(folder, async location => {
         const handle = await open(location, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);
         try {
@@ -229,7 +229,8 @@ export function linuxFiles(volumeRoot = '/') {
             if (/[\x00-\x1f\x7f\\]/.test(entry.name)) continue;
             const directory = entry.isDirectory();
             if (directory || entry.isFile() &&
-                (projectFormat(entry.name) || /(?:(?:^|\.)model[2-5]?\.json|\.moc3?)$/i.test(entry.name))) {
+                ((assets && /\.(png|json|mtn|physics|wav|mp3|ogg|flac|opus|m4a|aac)$/i.test(entry.name)) ||
+                 projectFormat(entry.name) || /(?:(?:^|\.)model[2-5]?\.json|\.moc3?)$/i.test(entry.name))) {
               entriesFound.push({ name: entry.name, directory });
             }
           }

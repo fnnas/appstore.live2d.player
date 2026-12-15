@@ -592,20 +592,44 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     if (!gl || gl.isContextLost()) throw Error('webgl');
     const maxTextureSize = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE));
     let pixels = 0;
+    const optionalWarnings: MessageKey[] = [];
     async function loadTextures() {
+      let decoded = 0;
+      let firstError: unknown;
+      const absent = new Set(assets?.filter(item => item.error === 'missing-file').map(item => item.id));
       let slot = 0;
       let failed = false;
       async function worker() {
         while (!failed && slot < model.textures.length) {
           signal.throwIfAborted();
           const index = slot++;
-          try { await decodeTexture(model.textures[index], index); }
-          catch (error) { failed = true; throw error; }
+          const asset = model.textures[index];
+          try {
+            if (absent.has(asset)) throw new RequestError('missing-file');
+            await decodeTexture(asset, index);
+            decoded++;
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!(error instanceof Error && ['missing-file', 'remote-missing', 'texture-invalid'].includes(error.message))) {
+              failed = true;
+              throw error;
+            }
+            firstError ??= error;
+            if (!absent.has(asset)) {
+              inspection.update(asset, undefined, error.message);
+              if (!optionalWarnings.includes('resourceTexture')) optionalWarnings.push('resourceTexture');
+            }
+            // Keep the original atlas indices. Never share a placeholder with a later successful decode.
+            delete textureKeys[index];
+            bitmaps[index] = await createImageBitmap(new ImageData(1, 1));
+          }
         }
       }
       // Drain both workers before closing any decoded bitmaps on failure.
       const results = await Promise.allSettled([worker(), worker()]);
       for (const result of results) if (result.status === 'rejected') throw result.reason;
+      signal.throwIfAborted();
+      if (!decoded) throw firstError;
     }
     async function decodeTexture(asset: number, index: number) {
       const blob = await loadAsset(id, asset, signal, inspection, response => {
@@ -648,7 +672,6 @@ async function prepareRuntime(source: Source, mode: OpenMode, signal: AbortSigna
     if (mocResult.status === 'rejected') throw mocResult.reason;
     if (texturesResult.status === 'rejected') throw texturesResult.reason;
     const moc = mocResult.value;
-    const optionalWarnings: MessageKey[] = [];
     async function optional(asset: number | null, key: MessageKey) {
       if (asset == null) return;
       try { return await buffer(id, asset, signal, inspection); }

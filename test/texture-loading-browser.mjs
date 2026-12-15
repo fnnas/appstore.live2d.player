@@ -21,7 +21,7 @@ async function remoteFixture(url) {
   await new Promise(resolve => setTimeout(resolve, url.pathname.endsWith('0.png') ? 400 : 20));
   completed.push(url.pathname);
   active--;
-  return { data: image };
+  return { data: url.pathname.endsWith('1.png') ? Buffer.from('damaged') : image };
 }
 await withBrowserFixture(async ({ page, base, waitForModel, errors }) => {
   await page.addInitScript(() => {

@@ -187,4 +187,15 @@ test('preview requires per-user directory authorization and ACL for each request
   assert.equal((await request(`preview/${replacement.id}/asset/1`)).status, 200);
   assert.equal((await release(1000)).status, 204);
   await rejects(request(`preview/${replacement.id}/asset/1`), 404, 'not-found');
+
+  data.set(file, manifest({ Textures: ['lost.png', 'textures/图集.png'] }));
+  const partial = await (await request('preview', file)).json();
+  assert.deepEqual(partial.model.textures, [1, 2]);
+  assert.equal(partial.assets[1].error, 'missing-file');
+  assert.equal((await request(`preview/${partial.id}/asset/2`)).status, 200);
+  denied = texture;
+  await rejects(request('preview', file), 403, 'user-denied');
+  denied = undefined;
+  data.delete(texture);
+  await rejects(request('preview', file), 404, 'missing-file');
 });

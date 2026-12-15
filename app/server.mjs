@@ -443,7 +443,9 @@ export function createPlayerServer({
       for (const [index, asset] of group.entries()) {
         const result = results[index];
         if (result instanceof PlayerError) {
-          if (asset.required) throw new PlayerError(result.code, result.status, asset.name);
+          if (asset.required && !(asset.type === 'texture' && result.code === 'missing-file')) {
+            throw new PlayerError(result.code, result.status, asset.name);
+          }
           warnings.push({ name: asset.name, code: result.code });
           inventory.push({ ...describe(asset), error: result.code });
         } else {
@@ -455,6 +457,7 @@ export function createPlayerServer({
       }
     }
     const exists = id => resources.has(id);
+    if (!model.textures.some(exists)) throw new PlayerError('missing-file', 404, assets[model.textures[0]].name);
     if (model.motions.some(group => !group.entries.length || group.entries.some(entry => !exists(entry.asset)))) {
       // Comparison describes the export even when the live controls omit unavailable files.
       model.declaredMotionGroups = model.motions.map(({ name, entries }) => ({

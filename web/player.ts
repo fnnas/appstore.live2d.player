@@ -765,7 +765,22 @@ async function openModel(file: Source, afterGrant = false, mode: OpenMode = 'rep
           const bytes = await readProject(file, signal);
           const scenes = await readProjectTimeline(filename, bytes);
           if (!scenes) {
-            const show = await prepareProjectDocument(filename, bytes, signal);
+            const actor = selected;
+            const show = await prepareProjectDocument(filename, bytes, signal, (legacy, ids) => {
+              if (!actor || Boolean(actor.model.spec.legacy) !== legacy) return;
+              const fields = new Set(actor.model.getFields('parameters').map(field => String(field.id)));
+              if (!ids.some(id => fields.has(id))) return;
+              return () => {
+                if (actor !== selected || actor.lease.signal.aborted) return;
+                try {
+                  actor.model.expression(bytes);
+                  actor.expressionRequest++;
+                  actor.expression = undefined;
+                  highlightEntry('expressions', undefined);
+                  closeProjectDocument();
+                } catch (error) { toast(explain(error)); }
+              };
+            });
             clearStageProject();
             show();
             showProjectDocument(filename);

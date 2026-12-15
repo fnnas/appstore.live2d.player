@@ -41,7 +41,8 @@ function documentView() {
   return view;
 }
 
-export async function prepareProjectDocument(filename: string, bytes: ArrayBuffer, signal: AbortSignal) {
+export async function prepareProjectDocument(filename: string, bytes: ArrayBuffer, signal: AbortSignal,
+  expression?: (legacy: boolean, ids: string[]) => (() => void) | undefined) {
   const view = documentView();
   let release: (() => void) | undefined;
   switch (projectFormat(filename)) {
@@ -58,6 +59,11 @@ export async function prepareProjectDocument(filename: string, bytes: ArrayBuffe
     case 'cmp3': {
       const { showPartProject } = await import('./cmp3/view');
       await showPartProject(bytes, view, signal);
+      break;
+    }
+    case 'sidecar': {
+      const { showSidecar } = await import('./sidecar/view');
+      showSidecar(filename, bytes, view, expression);
       break;
     }
     case 'paramctrl3': {

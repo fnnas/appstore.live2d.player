@@ -60,7 +60,7 @@ if (priorStage) {
   await rm(output, { recursive: true });
 }
 await mkdir(output, { recursive: true });
-for (const directory of ['public', 'ui', 'licenses', 'lifecycle']) {
+for (const directory of ['public', 'ui', 'lifecycle']) {
   await cp(path.join('app', directory), path.join(output, directory), { recursive: true });
 }
 const publicDir = path.join(output, 'public');
@@ -77,25 +77,11 @@ await cp(path.join(sdk, 'Core', 'live2dcubismcore.min.js'), path.join(vendor, 'l
 await cp(path.join(motionSdk, 'Core', 'CRI', 'live2dcubismmotionsynccore.min.js'),
   path.join(vendor, 'live2dcubismmotionsynccore.min.js'));
 await cp(path.join(sdk, 'Framework', 'Shaders', 'WebGL'), path.join(vendor, 'shaders'), { recursive: true });
-const licenses = path.join(output, 'licenses');
-await mkdir(licenses, { recursive: true });
-for (const part of ['Core', 'Framework']) await cp(path.join(sdk, part, 'LICENSE.md'), path.join(licenses, `Cubism-${part}.md`));
-await cp(path.join(motionSdk, 'LICENSE.md'), path.join(licenses, 'MotionSync.md'));
-await cp(path.join(motionSdk, 'NOTICE.md'), path.join(licenses, 'MotionSync-notice.md'));
-await cp(path.join(motionSdk, 'Core', 'CRI', 'LICENSE.md'), path.join(licenses, 'MotionSync-CRI.md'));
-await cp(path.join(motionSdk, 'Core', 'CRIWARELOGO_1.png'), path.join(licenses, 'CRIWARELOGO_1.png'));
-const trimRoot = path.join(root, 'node_modules', '@trimjs', 'web-app');
-const trimPackage = await readFile(path.join(trimRoot, 'package.json'));
-await writeFile(path.join(licenses, 'trim-web-app-package.json'), trimPackage);
-for (const candidate of ['LICENSE', 'LICENSE.md', 'LICENSE.txt']) {
-  try { await cp(path.join(trimRoot, candidate), path.join(licenses, 'trim-web-app-LICENSE')); break; }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
-}
 const bundleOptions = {
   bundle: true,
   format: 'esm',
   minify: true,
-  legalComments: 'external',
+  legalComments: 'none',
   sourcemap: 'external',
   sourcesContent: false,
   write: false
@@ -135,8 +121,6 @@ for (const { path: filename, text, contents } of bundles.flatMap(bundle => bundl
     const target = path.join(mapDir, path.basename(filename));
     await writeFile(target, JSON.stringify(map));
     maps.push(target);
-  } else if (filename.endsWith('.LEGAL.txt')) {
-    if (text.trim()) await writeFile(path.join(licenses, path.basename(filename)), contents);
   } else {
     await mkdir(path.dirname(filename), { recursive: true });
     await writeFile(filename, contents);

@@ -382,11 +382,3 @@ Actions 为每个 FPK 和 source map ZIP 分别提供下载项，名称与文件
 - `appstore.live2d.player.<版本>.source-maps.zip`
 
 GitHub 预发布上传本次构建的上述文件及一份汇总的 `SHA256SUMS.txt`。
-
-## 素材与许可
-
-应用图标取自桃濑日和 Pro 的头部渲染。
-
-[图标素材署名](app/licenses/character-icon.md)
-
-Cubism Core 和 Framework 的许可声明随安装包提供。

@@ -14,7 +14,7 @@ import {
   fileRevision, fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix,
   readablePaths, requireAcl, requireWritableFolder
 } from './access.mjs';
-import { companionManifests, manifestLimit, parseModel } from './model.mjs';
+import { companionManifests, manifestLimit, parseModel as parseManifest } from './model.mjs';
 import { projectRequests } from './formats/project/request.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
 import { createRemoteCache } from './remote-cache.mjs';
@@ -23,6 +23,7 @@ const publicDir = fileURLToPath(new URL('./public/', import.meta.url));
 const duration = 30 * 60 * 1000;
 const maxModelBytes = 512 * 1024 * 1024;
 const manifestKey = 'manifest';
+const parseModel = (data, file, options) => parseManifest(data, file, { ...options, compatible: true });
 const describe = ({ id, type, name, required, reference }) => ({ id, type, name, required, reference });
 const digest = data => createHash('sha256').update(data).digest('hex');
 const privateCache = 'private, no-cache';

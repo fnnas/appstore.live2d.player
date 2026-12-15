@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { cleanManifest } from './formats/cubism2/manifest.mjs';
+import { readManifest, relativePath } from './formats/manifest/read.mjs';
 import { PlayerError, inside } from './access.mjs';
 import { alternateVoice } from './formats/live2dviewerex/voice.mjs';
 
@@ -115,15 +115,10 @@ function resolveLocal(file, value, extension) {
   return inside(root, full) ? { file: full, name: path.posix.basename(full) } : null;
 }
 
-export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file), copy = false } = {}) {
-  const text = buffer.toString('utf8').replace(/^\uFEFF/, '');
+export function parseModel(buffer, file, { resolve = resolveLocal, filename = path.posix.basename(file), copy = false, compatible = false } = {}) {
   let json;
-  try { json = JSON.parse(text); }
-  catch {
-    try { json = JSON.parse(cleanManifest(text)); }
-    catch { throw new PlayerError('invalid-json'); }
-    if (!oldModel(json)) throw new PlayerError('invalid-json');
-  }
+  try { json = readManifest(buffer, compatible, oldModel); }
+  catch { throw new PlayerError('invalid-json'); }
   const legacy = oldModel(json);
   const formats = legacy ? legacyTypes : types;
   const refs = legacy ? {
@@ -143,6 +138,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const invalidReferences = [];
   const byReference = new Map();
   function register(value, type, required = false) {
+    if (compatible) value = relativePath(value);
     const [extension, maximum, mime] = formats[type];
     const location = typeof value === 'string' && value.length <= 1024 && !/[\x00-\x1f\x7f\\]/.test(value)
       ? resolve(file, value, extension) : null;
@@ -173,14 +169,16 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
     }
   }
   const expressions = array(refs.Expressions).map(entry => {
-    const asset = register(entry?.File, 'expression');
+    const asset = compatible ? optionalAsset(entry?.File ?? false, 'expression') : register(entry?.File, 'expression');
+    if (asset === null) return null;
     const name = typeof entry?.Name === 'string' && entry.Name ? entry.Name : assets[asset].name.replace(/(?:\.exp3)?\.json$/i, '');
     return { name: name.slice(0, 120), asset };
   });
   const motions = Object.entries(object(refs.Motions) ? refs.Motions : {}).map(([name, entries]) => ({
     name: name.slice(0, 120),
     entries: array(entries).map(entry => {
-      const asset = register(entry?.File, 'motion');
+      const asset = compatible ? optionalAsset(entry?.File ?? false, 'motion', name.slice(0, 120)) : register(entry?.File, 'motion');
+      if (asset === null) return null;
       const sound = optionalAsset(entry.Sound, 'audio', assets[asset].name);
       if (legacy && sound !== null) {
         const alternate = alternateVoice(json.version, file, entry.File, entry.Sound);
@@ -193,6 +191,18 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
         fadeIn: range(entry.FadeInTime), fadeOut: range(entry.FadeOutTime) };
     })
   }));
+  if (compatible) {
+    // Keep original metadata aligned when writing a sanitized local copy.
+    const original = legacy ? json : refs;
+    const key = legacy ? 'expressions' : 'Expressions';
+    if (Array.isArray(original[key])) original[key] = original[key].filter((_, index) => expressions[index]);
+    const groups = original[legacy ? 'motions' : 'Motions'];
+    if (object(groups)) Object.keys(groups).forEach((group, index) => {
+      const rows = motions[index].entries;
+      groups[group] = array(groups[group]).filter((_, i) => rows[i]);
+      motions[index].entries = rows.filter(Boolean);
+    });
+  }
   function ids(name) {
     return array(array(json.Groups).find(group => group?.Name === name && group.Target === 'Parameter')?.Ids)
       .filter(id => typeof id === 'string' && id.length <= 128).slice(0, 32);
@@ -205,7 +215,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   const userData = optionalAsset(refs.UserData, 'userData');
   const name = legacy && typeof json.name === 'string' && json.name.trim() ? json.name.trim().slice(0, 120)
     : filename.replace(/(?:\.model[2-5]?)?\.json$/i, '') || 'Live2D';
-  const model = { name, moc, textures, physics, pose, displayInfo, motionSync, userData, expressions, motions, hitAreas,
+  const model = { name, moc, textures, physics, pose, displayInfo, motionSync, userData, expressions: expressions.filter(Boolean), motions, hitAreas,
     eyes: legacy ? ['PARAM_EYE_L_OPEN', 'PARAM_EYE_R_OPEN'] : ids('EyeBlink'),
     lips: legacy ? ['PARAM_MOUTH_OPEN_Y'] : ids('LipSync') };
   if (invalidReferences.length) model.invalidReferences = invalidReferences;

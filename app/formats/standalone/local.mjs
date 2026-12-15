@@ -9,7 +9,13 @@ export async function discoverLocal(file, files, check) {
   const stem = name.replace(/\.moc3?$/i, '');
   async function list(folder) {
     if (!(await check([folder])).has(folder)) return [];
-    const entries = await files.list(folder, true);
+    let entries;
+    try { entries = await files.list(folder, true); }
+    catch (error) {
+      if (['app-denied', 'missing-file'].includes(error.code)) return [];
+      throw error;
+    }
+    if (entries.length >= 256) return [];
     const result = [];
     for (let offset = 0; offset < entries.length; offset += 32) {
       const batch = entries.slice(offset, offset + 32);

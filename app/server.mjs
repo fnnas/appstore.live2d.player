@@ -14,6 +14,7 @@ import {
   fileRevision, fnosApi, gatewayUid, grantedFolders, linuxFiles, nasPath, permission, PlayerError, prefix,
   readablePaths, requireAcl, requireWritableFolder
 } from './access.mjs';
+import { caseMatcher } from './formats/manifest/case.mjs';
 import { companionManifests, manifestLimit, parseModel as parseManifest } from './model.mjs';
 import { projectRequests } from './formats/project/request.mjs';
 import { createRemoteReader, remoteName, remoteUrl, resolveRemote } from './remote.mjs';
@@ -418,6 +419,7 @@ export function createPlayerServer({
       }
     } else parsed = parseModel(await files.read(file, manifestLimit), file);
     const { assets, model } = parsed;
+    const matchCase = caseMatcher(path.posix.dirname(file), files, check);
     const resources = new Map();
     const warnings = [];
     const inventory = [];
@@ -430,7 +432,15 @@ export function createPlayerServer({
         try {
           try { return await files.probe(asset.file, asset.maximum); }
           catch (error) {
-            if (error.code !== 'missing-file' || !asset.fallback || !allowed.has(asset.fallback.file)) throw error;
+            if (error.code !== 'missing-file') throw error;
+            const matched = await matchCase(asset.file);
+            if (matched) {
+              const size = await files.probe(matched, asset.maximum);
+              Object.assign(asset, { file: matched, name: path.posix.basename(matched),
+                reference: path.posix.relative(path.posix.dirname(file), matched) });
+              return size;
+            }
+            if (!asset.fallback || !allowed.has(asset.fallback.file)) throw error;
             const size = await files.probe(asset.fallback.file, asset.maximum);
             Object.assign(asset, asset.fallback, { reference: path.posix.relative(path.posix.dirname(file), asset.fallback.file) });
             return size;

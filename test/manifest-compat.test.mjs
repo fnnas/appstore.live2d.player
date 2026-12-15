@@ -32,3 +32,15 @@ test('legacy non-UTF8 model names and skipped motion metadata', () => {
     assert.equal(result.copy.manifest.motions.idle[0].text, 'ok');
   }
 });
+
+test('case repair requires an unambiguous and authorized path', async () => {
+  const { caseMatcher } = await import('../app/formats/manifest/case.mjs');
+  const files = { list: async dir => dir === '/vol1/demo' ? [{ name: 'Tex', directory: true }]
+    : [{ name: 'A.png' }, { name: 'a.PNG' }, { name: 'B.png' }] };
+  const allowed = async paths => new Set(paths);
+  const match = caseMatcher('/vol1/demo', files, allowed);
+  assert.equal(await match('/vol1/demo/tex/a.png'), undefined);
+  assert.equal(await match('/vol1/demo/tex/b.png'), '/vol1/demo/Tex/B.png');
+  const denied = caseMatcher('/vol1/demo', files, async paths => new Set(paths.filter(p => !p.endsWith('B.png'))));
+  assert.equal(await denied('/vol1/demo/tex/b.png'), undefined);
+});

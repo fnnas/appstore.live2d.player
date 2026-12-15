@@ -39,7 +39,7 @@ test('empty physics settings stay empty and malformed or oversized documents fai
   }), { message: 'too-large' });
 });
 
-test('the directory picker recognizes only the physics3 extension and uses the physics read limit',
+test('the directory picker recognizes both physics generations and uses the physics read limit',
   { skip: process.platform !== 'linux' }, async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), 'live2d-physics-'));
     try {
@@ -50,6 +50,10 @@ test('the directory picker recognizes only the physics3 extension and uses the p
       await mkdir(folder, { recursive: true });
       await Promise.all(['test.Physics3.JSON', 'test.physics3.json.bak', 'test.physics.json'].map(name =>
         writeFile(path.join(folder, name), '')));
-      assert.deepEqual(await linuxFiles(root).list('/vol1/physics'), [{ name: 'test.Physics3.JSON', directory: false }]);
+      assert.equal(projectReadLimit(projectFormat('test.physics.json')), 4 * 1024 * 1024);
+      const entries = await linuxFiles(root).list('/vol1/physics');
+      assert.deepEqual(entries.sort((a, b) => a.name.localeCompare(b.name, 'en')), [
+        { name: 'test.physics.json', directory: false }, { name: 'test.Physics3.JSON', directory: false }
+      ]);
     } finally { await rm(root, { recursive: true }); }
   });

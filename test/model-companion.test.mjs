@@ -111,17 +111,18 @@ test('a Cubism 2 .moc selects a matching legacy companion locally and remotely',
   assert.equal((await post('preview', { path: moc })).status, 400);
 });
 
-test('a standalone Cubism 2 URL discovers numbered textures and saves a reusable manifest', async t => {
+for (const legacy of [true, false]) test(`a standalone Cubism ${legacy ? 2 : 3} URL saves a reusable manifest`, async t => {
   const folder = '/vol1/demo';
-  const source = 'https://models.example/old/demo.moc?version=2';
-  const names = ['demo.1024/texture_00.png', 'demo.1024/texture_01.png', 'demo.physics'];
+  const source = 'https://models.example/old/demo.' + (legacy ? 'moc' : 'moc3') + '?version=2';
+  const physics = legacy ? 'demo.physics' : 'demo.physics3.json';
+  const names = ['demo.1024/texture_00.png', 'demo.1024/texture_01.png', physics];
   const local = new Map();
   const files = {
     read: file => local.get(file),
     probe: file => local.get(file).length,
-    async saveModel(destination, name, produce, legacy) {
-      assert.equal(legacy, true);
-      const manifest = `${destination}/${name}.model.json`;
+    async saveModel(destination, name, produce, isLegacy) {
+      assert.equal(Boolean(isLegacy), legacy);
+      const manifest = `${destination}/${name}.${legacy ? 'model' : 'model3'}.json`;
       await produce(async (asset, bytes) => local.set(asset ? `${destination}/assets/${asset}` : manifest, bytes));
       return manifest;
     }
@@ -146,7 +147,7 @@ test('a standalone Cubism 2 URL discovers numbered textures and saves a reusable
   };
   const preview = await post('preview-url', { url: source });
   assert.equal(preview.model.textures.length, 2);
-  assert.equal(preview.assets[preview.model.physics].name, 'demo.physics');
+  assert.equal(preview.assets[preview.model.physics].name, physics);
   const saved = await post(`preview/${preview.id}/save`, { path: folder });
   const reopened = await post('preview', saved);
   assert.deepEqual(reopened.model, preview.model);

@@ -1,5 +1,5 @@
 appname=appstore.live2d.player
-version=0.1.4
+version=0.1.5
 display_name=Live2D Player
 desc=${manifest.desc}
 changelog=${manifest.changelog}

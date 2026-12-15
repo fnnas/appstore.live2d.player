@@ -248,7 +248,7 @@ export function createPlayerServer({
           name => load(new URL(encodeURIComponent(name), url).href),
           file => matchesRemoteGeometry(file, url));
       } catch (error) {
-        if (foundManifest || error.code !== 'remote-missing' || !/\.moc3?$/i.test(url.pathname)) throw error;
+        if (foundManifest || error.code !== 'remote-missing' || !/\.moc3?(?:\.bytes)?$/i.test(url.pathname)) throw error;
         const inferred = await standaloneModel(url, target => fetchRemote(target, manifestLimit, privateOrigin, signal, true));
         if (!inferred) throw error;
         return inferred;

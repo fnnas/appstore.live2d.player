@@ -230,7 +230,7 @@ export function linuxFiles(volumeRoot = '/') {
             const directory = entry.isDirectory();
             if (directory || entry.isFile() &&
                 ((assets && /\.(png|json|mtn|physics|wav|mp3|ogg|flac|opus|m4a|aac)$/i.test(entry.name)) ||
-                 projectFormat(entry.name) || /(?:(?:^|\.)model[2-5]?\.json|\.moc3?)$/i.test(entry.name))) {
+                 projectFormat(entry.name) || /(?:(?:^|\.)model[2-5]?\.json|\.moc3?(?:\.bytes)?)$/i.test(entry.name))) {
               entriesFound.push({ name: entry.name, directory });
             }
           }

@@ -7,14 +7,14 @@ import { alternateVoice } from './formats/live2dviewerex/voice.mjs';
 const MiB = 1024 * 1024;
 export const manifestLimit = 2 * MiB;
 export function companionManifests(filename) {
-  if (/\.moc3$/i.test(filename)) return [filename.replace(/\.moc3$/i, '.model3.json')];
-  if (!/\.moc$/i.test(filename)) return [];
-  const stem = filename.slice(0, -'.moc'.length);
+  if (/\.moc3(?:\.bytes)?$/i.test(filename)) return [filename.replace(/\.moc3(?:\.bytes)?$/i, '.model3.json')];
+  if (!/\.moc(?:\.bytes)?$/i.test(filename)) return [];
+  const stem = filename.replace(/\.moc(?:\.bytes)?$/i, '');
   return [...new Set([`${stem}.model.json`, `${stem}.model2.json`, `${stem}.json`, 'model.json'])];
 }
 
 const types = {
-  moc: [/\.moc3$/i, 64 * MiB, 'application/octet-stream'],
+  moc: [/\.moc3(?:\.bytes)?$/i, 64 * MiB, 'application/octet-stream'],
   texture: [/\.png$/i, 64 * MiB, 'image/png'],
   motion: [/\.motion3\.json$/i, 8 * MiB, 'application/json'],
   expression: [/\.exp3\.json$/i, 2 * MiB, 'application/json'],
@@ -27,7 +27,7 @@ const types = {
 };
 const legacyTypes = {
   ...types,
-  moc: [/\.moc$/i, 64 * MiB, 'application/octet-stream'],
+  moc: [/\.moc(?:\.bytes)?$/i, 64 * MiB, 'application/octet-stream'],
   motion: [/\.mtn$/i, 8 * MiB, 'text/plain; charset=utf-8'],
   expression: [/\.json$/i, 2 * MiB, 'application/json'],
   physics: [/\.(?:json|physics)$/i, 4 * MiB, 'application/json'],
@@ -36,7 +36,7 @@ const legacyTypes = {
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const oldModel = json => !object(json?.FileReferences) && typeof json?.model === 'string' &&
-  /\.moc$/i.test(json.model) && array(json.textures).length > 0;
+  /\.moc(?:\.bytes)?$/i.test(json.model) && array(json.textures).length > 0;
 const range = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 60
   ? value : undefined;
 
@@ -47,8 +47,9 @@ function safeName(name, fallback) {
 function localCopy(json, refs, model, assets, extra, legacy) {
   const formats = legacy ? legacyTypes : types;
   const names = assets.map(asset => {
-    const suffix = formats[asset.type][0].exec(asset.name)[0];
-    const stem = asset.name.slice(0, -suffix.length);
+    const original = formats[asset.type][0].exec(asset.name)[0];
+    const suffix = original.replace(/\.bytes$/i, '');
+    const stem = asset.name.slice(0, -original.length);
     return `${asset.id}-${safeName(stem, asset.type)}${suffix}`;
   });
   const assetPath = id => `assets/${names[id]}`;

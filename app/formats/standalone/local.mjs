@@ -5,8 +5,8 @@ import { parseModel } from '../../model.mjs';
 export async function discoverLocal(file, files, check) {
   const root = path.posix.dirname(file);
   const name = path.posix.basename(file);
-  const legacy = /\.moc$/i.test(name);
-  const stem = name.replace(/\.moc3?$/i, '');
+  const legacy = /\.moc(?:\.bytes)?$/i.test(name);
+  const stem = name.replace(/\.moc3?(?:\.bytes)?$/i, '');
   async function list(folder) {
     if (!(await check([folder])).has(folder)) return [];
     let entries;
@@ -26,7 +26,7 @@ export async function discoverLocal(file, files, check) {
   }
   const entries = await list(root);
   const names = entries.filter(item => !item.directory).map(item => item.name);
-  const single = names.filter(value => /\.moc3?$/i.test(value)).length === 1;
+  const single = names.filter(value => /\.moc3?(?:\.bytes)?$/i.test(value)).length === 1;
   const dirs = entries.filter(item => item.directory).map(item => item.name);
   const candidates = dirs.filter(dir => dir.toLowerCase().startsWith(stem.toLowerCase() + '.') &&
     /^\.(512|1024|2048|4096|8192)$/.test(dir.slice(stem.length))).sort((a, b) => parseInt(b.slice(stem.length + 1)) - parseInt(a.slice(stem.length + 1)));

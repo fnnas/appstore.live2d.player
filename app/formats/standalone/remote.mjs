@@ -4,26 +4,26 @@ import { parseModel } from '../../model.mjs';
 // Some exports ship only geometry, numbered atlases and a physics sidecar.
 export async function standaloneModel(url, probe) {
   const filename = remoteName(url);
-  const legacy = /\.moc$/i.test(filename);
-  const stem = filename.replace(/\.moc3?$/i, '');
+  const legacy = /\.moc(?:\.bytes)?$/i.test(filename);
+  const stem = filename.replace(/\.moc3?(?:\.bytes)?$/i, '');
   if (!stem || /[/\\]/.test(stem)) return null;
   const base = encodeURIComponent(stem);
-  const exists = async relative => {
+  const exists = async (relative, optional = false) => {
     try {
       await probe(new URL(relative, url).href);
       return true;
     } catch (error) {
-      if (error.code === 'remote-missing') return false;
+      if (error.code === 'remote-missing' || (optional &&
+          ['remote-probe-unsupported', 'remote-fetch', 'remote-timeout'].includes(error.code))) return false;
       throw error;
     }
   };
   const folders = [1024, 2048, 4096, 512].map(size => base + '.' + size);
-  if (legacy) folders.push('textures');
-  else folders.unshift('textures');
+  folders.push('textures', '');
   for (const folder of folders) {
     const textures = [];
     for (let index = 0; index < 16; index++) {
-      const texture = `${folder}/texture_${String(index).padStart(2, '0')}.png`;
+      const texture = (folder ? folder + '/' : '') + `texture_${String(index).padStart(2, '0')}.png`;
       if (!await exists(texture)) break;
       textures.push(texture);
     }
@@ -33,7 +33,7 @@ export async function standaloneModel(url, probe) {
       for (const [field, suffix] of Object.entries({ Physics: 'physics3', Pose: 'pose3', DisplayInfo: 'cdi3',
         UserData: 'userdata3', MotionSync: 'motionsync3' })) {
         const name = base + '.' + suffix + '.json';
-        if (await exists(name)) refs[field] = name;
+        if (await exists(name, true)) refs[field] = name;
       }
       const data = Buffer.from(JSON.stringify({ Version: 3, FileReferences: refs }));
       const manifest = new URL(base + '.model3.json', url).href;
@@ -41,7 +41,7 @@ export async function standaloneModel(url, probe) {
     }
     const physics = `${base}.physics`;
     const data = Buffer.from(JSON.stringify({ name: stem, model: encodeURIComponent(filename), textures,
-      physics: await exists(physics) ? physics : undefined }));
+      physics: await exists(physics, true) ? physics : undefined }));
     const manifest = new URL(`${base}.model.json`, url).href;
     return { result: { data, url: manifest }, parsed: parseModel(data, manifest, { resolve: resolveRemote }) };
   }

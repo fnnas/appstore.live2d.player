@@ -4,6 +4,7 @@ import { createPlaylist } from './playlist';
 import { idleEntries } from './motion-order';
 import { createUrlHistory } from './url-history';
 import { monitor } from './performance-overlay';
+import { triggeredMotion } from '../app/formats/cubism2/triggers.mjs';
 import { flickDirection, gestureGroup } from './gestures';
 import { base, pickFolder, trim } from './auth';
 import { drawScene, PlayerModel } from './renderer';
@@ -1392,7 +1393,9 @@ function endPointer(event: PointerEvent) {
   const start = swipe ? first : p;
   const area = model.hit(start.x, start.y);
   const direction = swipe ? flickDirection(p.x - first.x, p.y - first.y) : undefined;
-  const { group, unavailable } = gestureGroup(model.spec, area?.name, direction, model.containsPoint(start.x, start.y));
+  const trigger = area && triggeredMotion(model.spec, area.id, swipe);
+  const { group, unavailable } = trigger ??
+    gestureGroup(model.spec, area?.name, direction, model.containsPoint(start.x, start.y));
   const tap = { area: area ? `${area.name || area.id} · ${area.id}` : undefined };
   if (!swipe && !model.allowTap) {
     tapDiagnostics.begin(actor, tap, msg('tapDiagnosticDisabled'));
@@ -1414,7 +1417,7 @@ function endPointer(event: PointerEvent) {
   }
   const entry = model.nextGesture(group);
   const trace = tapDiagnostics.begin(actor, { ...tap, group: group.name, motion: entry.name });
-  void playMotion(entry, actor, false, trace);
+  void playMotion(trigger?.text ? { ...entry, text: trigger.text } : entry, actor, false, trace);
 }
 for (const event of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
   canvas.addEventListener(event, endPointer);

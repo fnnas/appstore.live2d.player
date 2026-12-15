@@ -618,7 +618,8 @@ export function createControls({
       parts: labels(info?.Parts),
       groups: labels(info?.ParameterGroups)
     };
-    const hasCaption = Boolean(model?.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.text)));
+    const hasCaption = Boolean(model?.spec.triggers?.some(item => item.text) ||
+      model?.spec.motions.some((group: any) => group.entries.some((entry: any) => entry.text)));
     showMotionText.disabled = !hasCaption;
     showMotionText.checked = hasCaption && captionsEnabled;
     element('caption-reason').hidden = hasCaption;

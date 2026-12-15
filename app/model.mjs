@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { legacyTriggers } from './formats/cubism2/triggers.mjs';
 import { readManifest, relativePath } from './formats/manifest/read.mjs';
 import { PlayerError, inside } from './access.mjs';
 import { alternateVoice } from './formats/live2dviewerex/voice.mjs';
@@ -221,6 +222,7 @@ export function parseModel(buffer, file, { resolve = resolveLocal, filename = pa
   if (invalidReferences.length) model.invalidReferences = invalidReferences;
   if (legacy) Object.assign(model, { legacy, initParams: array(json.init_param).slice(0, 512),
     initParts: array(json.init_parts_visible).slice(0, 512) });
+  if (legacy) legacyTriggers(json.trigger, model);
   if (!copy) return { assets, model };
   return { assets, model, copy: localCopy(json, refs, model, assets, {
     UserData: userData,
